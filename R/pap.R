@@ -7,6 +7,11 @@
 #' \code{\link{pap_control}}). Remove duplicate samples first with
 #' \code{\link{find_duplicates}}.
 #'
+#' @details A parent of unknown sex fits the dam and the sire side equally
+#'   well, so it is assigned only when its role follows from a mate of known
+#'   sex or from its other offspring. If no genotyped individual has a known
+#'   sex, few or no parents can be assigned, and a warning says so.
+#'
 #' @param GenoM genotype matrix or data frame. Rows are individuals (row names
 #'   are IDs) and columns are loci. Calls are \code{"a/b"} allele pairs;
 #'   \code{"0"} is a missing call. SNPs use alleles 1 and 2.
@@ -106,6 +111,10 @@ assign_parents <- function(GenoM, LifeHistData, Dropout = NULL, Foreign = NULL,
                              sum(!is.na(out$sire)), if (is.null(progress)) "" else .pap_clock(progress)))
   if (!isTRUE(run$converged))
     warning("the final search reached max_rounds before converging", call. = FALSE)
+  if (is.null(settings$pedigree) &&
+      all(is.na(.normalize_life_history(LifeHistData, out$id)$Sex)))
+    warning("no genotyped individual has a known Sex in LifeHistData; dams and sires ",
+            "cannot be told apart, so few or no parents can be assigned", call. = FALSE)
   out
 }
 
@@ -198,7 +207,15 @@ pap_control <- function(control = list()) {
   s <- defaults
   s[names(control)] <- control
   # A resolved settings list carries the names the user actually set.
-  supplied <- attr(control, "supplied", exact = TRUE) %||% names(control)
+  # Settings edited in a resolved list count as set too.
+  supplied <- attr(control, "supplied", exact = TRUE)
+  if (is.null(supplied)) supplied <- names(control) %||% character()
+  else {
+    changed <- vapply(names(control), function(name)
+      !identical(control[[name]], defaults[[name]]) &&
+        !isTRUE(all.equal(control[[name]], defaults[[name]])), logical(1))
+    supplied <- union(supplied, names(control)[changed])
+  }
   one_of <- function(name, values) {
     v <- s[[name]]
     if (!is.character(v) || length(v) != 1L || !v %in% values)
@@ -234,6 +251,12 @@ pap_control <- function(control = list()) {
     v <- s[[name]]
     if (!is.numeric(v) || length(v) != 1L || is.na(v) || v < 1 || v != floor(v))
       stop("control$", name, " must be one positive whole number", call. = FALSE)
+  }
+  for (name in c("T", "MaxMendelE")) {
+    v <- s[[name]]
+    if (!is.null(v) && (!is.numeric(v) || length(v) != 1L || is.na(v) ||
+        !is.finite(v) || v < 0 || v != floor(v)))
+      stop("control$", name, " must be NULL or one nonnegative whole number", call. = FALSE)
   }
   for (name in c("CalcLLR", "verbose"))
     if (!is.logical(s[[name]]) || length(s[[name]]) != 1L || is.na(s[[name]]))

@@ -18,6 +18,8 @@
 #' @export
 score_pedigree <- function(inferred, truth, typed_ids = NULL) {
   if (!is.null(typed_ids)) truth <- .typed_truth(truth, typed_ids)
+  truth <- .plain_pedigree(truth, "truth")
+  inferred <- .plain_pedigree(inferred, "inferred")
   tr <- truth[match(inferred$id, truth$id), , drop = FALSE]
   one <- function(inf, tru) {
     truth <- tru
@@ -37,6 +39,19 @@ score_pedigree <- function(inferred, truth, typed_ids = NULL) {
          null_accuracy = sum(correct_null) / max(1, sum(true_null)))
   }
   list(dam = one(inferred$dam, tr$dam), sire = one(inferred$sire, tr$sire))
+}
+
+# Character id, dam and sire, with a missing parent ("", "0" or NA) as NA.
+.plain_pedigree <- function(ped, name) {
+  if (!is.data.frame(ped) || !all(c("id", "dam", "sire") %in% names(ped)))
+    stop(name, " must be a data.frame with id, dam, and sire", call. = FALSE)
+  out <- data.frame(id = as.character(ped$id), stringsAsFactors = FALSE)
+  for (side in c("dam", "sire")) {
+    value <- as.character(ped[[side]])
+    value[is.na(value) | !nzchar(value) | value == "0"] <- NA_character_
+    out[[side]] <- value
+  }
+  out
 }
 
 # The truth restricted to genotyped individuals: a true parent that is not

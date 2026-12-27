@@ -184,6 +184,7 @@ hundreds make huge likelihood tables and a very slow run.
 recode_alleles <- function(G) {
   for (l in seq_len(ncol(G))) {
     called <- G[, l] != "0"
+    if (!any(called)) next
     ab <- do.call(rbind, strsplit(G[called, l], "/", fixed = TRUE))
     lev <- sort(unique(as.vector(ab)))
     a <- match(ab[, 1], lev)

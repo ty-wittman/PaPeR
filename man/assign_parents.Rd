@@ -54,6 +54,12 @@ calibrated from the inferred pedigree (see \code{error_calibration} in
 \code{\link{pap_control}}). Remove duplicate samples first with
 \code{\link{find_duplicates}}.
 }
+\details{
+A parent of unknown sex fits the dam and the sire side equally
+  well, so it is assigned only when its role follows from a mate of known
+  sex or from its other offspring. If no genotyped individual has a known
+  sex, few or no parents can be assigned, and a warning says so.
+}
 \examples{
 ex <- pap_example
 # A quick run on the first two birth cohorts (224 individuals)

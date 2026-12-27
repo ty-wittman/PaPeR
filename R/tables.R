@@ -90,6 +90,14 @@ build_tables <- function(freqs, Err = 1e-4, ErrProfile = NULL,
     e <- if (missing(Err)) expand_errors(n_loci = n_loci,
                                          ErrProfile = ErrProfile) else
       expand_errors(Err, n_loci, ErrProfile)
+    single <- which(lengths(freqs) == 1L)
+    if (length(single)) {
+      shown <- if (is.null(loci)) single else loci[single]
+      stop("a monomorphic locus cannot represent positive Err; remove ",
+           length(single), " single-allele locus/loci: ",
+           paste(utils::head(shown, 10L), collapse = ", "),
+           if (length(single) > 10L) ", ...", call. = FALSE)
+    }
     ans <- lapply(seq_len(n_loci), function(l) {
       profile <- if (e$profile_default) NULL else e$ErrProfile
       build_locus_table(freqs[[l]], e$Err[l], profile)
@@ -200,12 +208,17 @@ build_locus_table <- function(p, Err = 1e-4, ErrProfile = NULL,
 #' @keywords internal
 #' @noRd
 .row0 <- function(GenoM, id) {
+  if (is.factor(id)) id <- as.character(id)
+  if (length(id) != 1L || is.na(id))
+    stop("give one individual at a time, as an ID or a row number", call. = FALSE)
   if (is.character(id)) {
     r <- match(id, rownames(GenoM))
     if (anyNA(r)) stop("unknown individual id(s): ",
                        paste(id[is.na(r)], collapse = ", "))
     return(r - 1L)
   }
+  if (!is.numeric(id) || id != floor(id) || id < 1 || id > nrow(GenoM))
+    stop("individual row must be a whole number from 1 to ", nrow(GenoM), call. = FALSE)
   as.integer(id) - 1L
 }
 
@@ -242,11 +255,9 @@ calc_pair_LL <- function(GenoM, i, j, Dropout = NULL, Foreign = NULL, control = 
   Complex <- match.arg(Complex)
   universe <- .relationship_universe(Complex, "RELATED", operation = "pair")
   ctx <- .new_inference_context(GenoM, tables, Complex)
-  id <- rownames(ctx$G)
-  ii <- if (is.character(i)) i else id[as.integer(i)]
-  jj <- if (is.character(j)) j else id[as.integer(j)]
-  score <- .score_unconditional_pairs(ctx, ii, jj)[1L, ]
-  legacy <- calc_pair_LL_cpp(ctx$markers, ctx$G, .row0(ctx$G, i), .row0(ctx$G, j))
+  ii <- .row0(ctx$G, i); jj <- .row0(ctx$G, j)
+  score <- .score_unconditional_pairs(ctx, ii + 1L, jj + 1L)[1L, ]
+  legacy <- calc_pair_LL_cpp(ctx$markers, ctx$G, ii, jj)
   attr(legacy, "Complex") <- Complex
   attr(legacy, "configuration_likelihoods") <- score
   attr(legacy, "winning_configuration") <- names(score)[which.max(score)]
