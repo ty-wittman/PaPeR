@@ -52,10 +52,13 @@
   if (!is.null(ids)) {
     ids <- as.character(ids)
     extra <- setdiff(ids, lh$ID)
-    if (length(extra))
-      lh <- rbind(lh, data.frame(ID = extra, Sex = NA_integer_,
+    if (length(extra)) {
+      # Only the known columns: users often keep others in the same table.
+      known <- c("ID", "Sex", "BirthYear", "BY.min", "BY.max", "Year.last")
+      lh <- rbind(as.data.frame(lh)[, known], data.frame(ID = extra, Sex = NA_integer_,
         BirthYear = NA_integer_, BY.min = NA_integer_, BY.max = NA_integer_,
         Year.last = NA_integer_, stringsAsFactors = FALSE))
+    }
     lh <- lh[match(ids, lh$ID), , drop = FALSE]
   }
   rownames(lh) <- NULL

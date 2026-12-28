@@ -59,7 +59,7 @@ prepare_genotypes <- function(GenoM, n_alleles = NULL) {
     if (!any(called)) {
       if (is.null(k_supplied))
         stop("cannot infer n_alleles for all-missing locus '", loci[l],
-             "'; supply n_alleles")
+             "'; remove the locus or supply n_alleles")
       inferred[l] <- k_supplied[l]
       next
     }
@@ -83,7 +83,7 @@ prepare_genotypes <- function(GenoM, n_alleles = NULL) {
     observed_max <- max(c(an[!miss], bn[!miss], 0))
     if (is.null(k_supplied) && observed_max == 0)
       stop("cannot infer n_alleles for all-missing locus '", loci[l],
-           "'; supply n_alleles")
+           "'; remove the locus or supply n_alleles")
     inferred[l] <- if (is.null(k_supplied)) as.integer(observed_max) else k_supplied[l]
     rows <- which(called)[!miss]
     if (length(rows)) {

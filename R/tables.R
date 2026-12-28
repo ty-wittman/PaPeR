@@ -200,12 +200,18 @@ build_locus_table <- function(p, Err = 1e-4, ErrProfile = NULL,
 #' @keywords internal
 #' @noRd
 .row0 <- function(GenoM, id) {
+  # A factor's integer codes are not rows.
+  if (is.factor(id)) id <- as.character(id)
+  if (length(id) != 1L || is.na(id))
+    stop("each individual must be one ID or one row number", call. = FALSE)
   if (is.character(id)) {
     r <- match(id, rownames(GenoM))
     if (anyNA(r)) stop("unknown individual id(s): ",
                        paste(id[is.na(r)], collapse = ", "))
     return(r - 1L)
   }
+  if (!is.numeric(id) || id != floor(id) || id < 1 || id > nrow(GenoM))
+    stop("individual row is out of range: ", id, call. = FALSE)
   as.integer(id) - 1L
 }
 
@@ -242,11 +248,10 @@ calc_pair_LL <- function(GenoM, i, j, Dropout = NULL, Foreign = NULL, control = 
   Complex <- match.arg(Complex)
   universe <- .relationship_universe(Complex, "RELATED", operation = "pair")
   ctx <- .new_inference_context(GenoM, tables, Complex)
-  id <- rownames(ctx$G)
-  ii <- if (is.character(i)) i else id[as.integer(i)]
-  jj <- if (is.character(j)) j else id[as.integer(j)]
-  score <- .score_unconditional_pairs(ctx, ii, jj)[1L, ]
-  legacy <- calc_pair_LL_cpp(ctx$markers, ctx$G, .row0(ctx$G, i), .row0(ctx$G, j))
+  i0 <- .row0(ctx$G, i)
+  j0 <- .row0(ctx$G, j)
+  score <- .score_unconditional_pairs(ctx, i0 + 1L, j0 + 1L)[1L, ]
+  legacy <- calc_pair_LL_cpp(ctx$markers, ctx$G, i0, j0)
   attr(legacy, "Complex") <- Complex
   attr(legacy, "configuration_likelihoods") <- score
   attr(legacy, "winning_configuration") <- names(score)[which.max(score)]

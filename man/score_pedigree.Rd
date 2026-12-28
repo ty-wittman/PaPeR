@@ -22,6 +22,11 @@ list with per-parent (dam, sire) counts: assigned, correct, wrong,
 \description{
 Score an inferred parentage pedigree against the truth
 }
+\details{
+Parents coded \code{NA}, \code{""} or \code{"0"} count as no
+  parent. Individuals absent from \code{truth} are scored as having no true
+  parents, with a warning.
+}
 \examples{
 ex <- pap_example
 first <- ex$LifeHistData$ID[ex$LifeHistData$BirthYear <= 2016]

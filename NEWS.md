@@ -1,3 +1,22 @@
+# PaPeR (development version)
+
+Bug fixes:
+
+* `calc_pair_LL()` and `calc_trio_LL()` scored the wrong individuals when IDs
+  were factors. Row numbers out of range now give a clear error.
+* `get_maybe_rel()` treated all individuals whose parents were coded `"0"` or
+  `""` as siblings and dropped their pairs, and ignored pedigrees with factor
+  columns.
+* `score_pedigree()` accepts factor columns and parents coded `"0"`, and warns
+  about individuals absent from the truth.
+* `pap_control()` settings edited after the list was made (for example
+  `s$prescreen_K <- 3`) were ignored in some cases.
+* `error_model = "sequoia"` no longer stops at a SNP fixed for allele 1.
+* `LifeHistData` with extra columns and a missing individual now names the
+  individual instead of failing in `rbind()`.
+* `control$T` and `control$MaxMendelE` reject fractions instead of truncating.
+* The vignette's `recode_alleles()` keeps `"0/0"` missing.
+
 # PaPeR 0.1.0
 
 First public release.

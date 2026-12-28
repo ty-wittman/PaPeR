@@ -7,6 +7,9 @@
 #' @param typed_ids optional IDs of all genotyped individuals. When supplied,
 #'   true parents that are not genotyped count as no parent, so assigning a
 #'   parent on such a side is a false assignment.
+#' @details Parents coded \code{NA}, \code{""} or \code{"0"} count as no
+#'   parent. Individuals absent from \code{truth} are scored as having no true
+#'   parents, with a warning.
 #' @return list with per-parent (dam, sire) counts: assigned, correct, wrong,
 #'   missed, precision, recall, and true-null assignment accuracy.
 #' @examples
@@ -17,6 +20,12 @@
 #' str(score_pedigree(ped, ex$Pedigree, typed_ids = first))
 #' @export
 score_pedigree <- function(inferred, truth, typed_ids = NULL) {
+  inferred <- .plain_pedigree(inferred, "inferred")
+  truth <- .plain_pedigree(truth, "truth")
+  absent <- sum(!inferred$id %in% truth$id)
+  if (absent)
+    warning(absent, " individual(s) in inferred are absent from truth and are ",
+            "scored as having no true parents", call. = FALSE)
   if (!is.null(typed_ids)) truth <- .typed_truth(truth, typed_ids)
   tr <- truth[match(inferred$id, truth$id), , drop = FALSE]
   one <- function(inf, tru) {
@@ -37,6 +46,17 @@ score_pedigree <- function(inferred, truth, typed_ids = NULL) {
          null_accuracy = sum(correct_null) / max(1, sum(true_null)))
   }
   list(dam = one(inferred$dam, tr$dam), sire = one(inferred$sire, tr$sire))
+}
+
+# id, dam and sire as character, with parents coded "" or "0" as NA.
+.plain_pedigree <- function(ped, name) {
+  if (!is.data.frame(ped) || !all(c("id", "dam", "sire") %in% names(ped)))
+    stop(name, " must contain id, dam, and sire", call. = FALSE)
+  out <- data.frame(id = as.character(ped$id), dam = as.character(ped$dam),
+                    sire = as.character(ped$sire), stringsAsFactors = FALSE)
+  for (side in c("dam", "sire"))
+    out[[side]][out[[side]] %in% c("", "0")] <- NA_character_
+  out
 }
 
 # The truth restricted to genotyped individuals: a true parent that is not

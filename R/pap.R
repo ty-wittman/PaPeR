@@ -197,8 +197,14 @@ pap_control <- function(control = list()) {
          ". Valid names: ", paste(names(defaults), collapse = ", "), call. = FALSE)
   s <- defaults
   s[names(control)] <- control
-  # A resolved settings list carries the names the user actually set.
-  supplied <- attr(control, "supplied", exact = TRUE) %||% names(control)
+  # A resolved settings list carries the names the user actually set. Settings
+  # edited after it was resolved (s$prescreen_K <- 3) count as supplied too.
+  supplied <- attr(control, "supplied", exact = TRUE)
+  supplied <- if (is.null(supplied)) names(control) else {
+    edited <- names(control)[!vapply(names(control), function(name)
+      identical(control[[name]], defaults[[name]]), logical(1))]
+    union(supplied, edited)
+  }
   one_of <- function(name, values) {
     v <- s[[name]]
     if (!is.character(v) || length(v) != 1L || !v %in% values)
@@ -230,10 +236,16 @@ pap_control <- function(control = list()) {
       (is.finite(K) && (K != floor(K) || K > 100000)))
     stop("control$prescreen_K must be a positive whole number (at most 100000) or Inf",
          call. = FALSE)
-  for (name in c("max_rounds")) {
+  v <- s$max_rounds
+  if (!is.numeric(v) || length(v) != 1L || is.na(v) || v < 1 || v != floor(v) ||
+      v > .Machine$integer.max)
+    stop("control$max_rounds must be one positive whole number", call. = FALSE)
+  for (name in c("T", "MaxMendelE")) {
     v <- s[[name]]
-    if (!is.numeric(v) || length(v) != 1L || is.na(v) || v < 1 || v != floor(v))
-      stop("control$", name, " must be one positive whole number", call. = FALSE)
+    if (!is.null(v) && (!is.numeric(v) || length(v) != 1L || is.na(v) || v < 0 ||
+        v != floor(v) || v > .Machine$integer.max))
+      stop("control$", name, " must be NULL or one nonnegative whole number",
+           call. = FALSE)
   }
   for (name in c("CalcLLR", "verbose"))
     if (!is.logical(s[[name]]) || length(s[[name]]) != 1L || is.na(s[[name]]))
@@ -242,7 +254,7 @@ pap_control <- function(control = list()) {
     stop("control$error_model = \"sequoia\" requires control$Err", call. = FALSE)
   if (!identical(s$error_model, "sequoia") && !is.null(s$Err))
     stop("control$Err applies only to error_model = \"sequoia\"", call. = FALSE)
-  attr(s, "supplied") <- supplied
+  attr(s, "supplied") <- supplied %||% character()
   s
 }
 
@@ -250,8 +262,15 @@ pap_control <- function(control = list()) {
 # MHStats on all typed individuals unless supplied.
 .pap_tables <- function(GenoM, Dropout, Foreign, settings) {
   freqs <- settings$frequencies
+  n_alleles <- settings$n_alleles
+  # A SNP has two alleles even when the sample is fixed for allele 1; the
+  # largest code seen would make it monomorphic, which Err cannot describe.
+  if (is.null(freqs) && is.null(n_alleles) &&
+      identical(settings$error_model, "sequoia") &&
+      !inherits(GenoM, "PaPeR_prepared_genotypes"))
+    n_alleles <- pmax(attr(prepare_genotypes(GenoM), "n_alleles"), 2L)
   if (is.null(freqs))
-    freqs <- MHStats(GenoM, n_alleles = settings$n_alleles,
+    freqs <- MHStats(GenoM, n_alleles = n_alleles,
                      warn_call_rate = 0, warn_Ae = 0)[["ALL"]]
   if (identical(settings$error_model, "sequoia")) {
     if (!is.null(Dropout) || !is.null(Foreign))

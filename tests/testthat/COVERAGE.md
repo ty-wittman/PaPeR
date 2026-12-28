@@ -1,13 +1,13 @@
 # Test coverage
 
-`Rscript tools/test.R` runs all 42 supported test files. Quick, standard and
+`Rscript tools/test.R` runs all 43 supported test files. Quick, standard and
 extended currently select the same files; there are no slower oracle-only tiers.
 Use `--jobs=1` for serial files and `--files=` for a focused selection.
 Each scientific call uses one BLAS/OpenMP thread.
 
 | Contract | Test files (under `tests/testthat/`) |
 | --- | --- |
-| Public exports and defaults | `test-public-api.R`, `test-engine-defaults.R`, `test-utilities.R` |
+| Public exports and defaults | `test-input-boundaries.R`, `test-public-api.R`, `test-engine-defaults.R`, `test-utilities.R` |
 | Genotypes, missingness, emission models and numerical zeros | `test-genotypes.R`, `test-stats.R`, `test-missingness.R`, `test-errors.R`, `test-dropout-foreign.R`, `test-numerical-stability.R`, `test-likelihood-contrast-zero-contract.R` |
 | Relationship likelihoods and catalogs | `test-core.R`, `test-relationship-catalog.R`, `test-relationship-universe.R`, `test-inference-context.R` |
 | Candidate discovery, exclusion, typed ages, state and retention | `test-candidate-discovery.R`, `test-exclusion.R`, `test-pedigree-consistency.R`, `test-typed-age.R`, `test-search-initialization.R`, `test-retention-policy.R` |
