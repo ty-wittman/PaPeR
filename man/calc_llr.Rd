@@ -24,7 +24,8 @@ are IDs) and columns are loci. Calls are \code{"a/b"} allele pairs;
 \item{LifeHistData}{data frame with \code{ID}, \code{Sex} (1 female, 2 male,
 3 or NA unknown) and \code{BirthYear}, optionally \code{BY.min},
 \code{BY.max} and \code{Year.last}. Every genotyped individual needs a
-birth year or both \code{BY.min} and \code{BY.max}.}
+birth year or both \code{BY.min} and \code{BY.max}. Negative years mean
+unknown, as in Sequoia.}
 
 \item{Dropout}{probability that a true heterozygote is called as one of its
 two homozygotes. One positive number for the whole panel.}

@@ -7,13 +7,19 @@
 #' \code{\link{pap_control}}). Remove duplicate samples first with
 #' \code{\link{find_duplicates}}.
 #'
+#' @details A parent of unknown sex fits the dam and the sire side equally
+#'   well, so it is assigned only when its role follows from a mate of known
+#'   sex or from its other offspring. If no genotyped individual has a known
+#'   sex, few or no parents can be assigned, and a warning says so.
+#'
 #' @param GenoM genotype matrix or data frame. Rows are individuals (row names
 #'   are IDs) and columns are loci. Calls are \code{"a/b"} allele pairs;
 #'   \code{"0"} is a missing call. SNPs use alleles 1 and 2.
 #' @param LifeHistData data frame with \code{ID}, \code{Sex} (1 female, 2 male,
 #'   3 or NA unknown) and \code{BirthYear}, optionally \code{BY.min},
 #'   \code{BY.max} and \code{Year.last}. Every genotyped individual needs a
-#'   birth year or both \code{BY.min} and \code{BY.max}.
+#'   birth year or both \code{BY.min} and \code{BY.max}. Negative years mean
+#'   unknown, as in Sequoia.
 #' @param Dropout probability that a true heterozygote is called as one of its
 #'   two homozygotes. One positive number for the whole panel.
 #' @param Foreign per-allele-copy probability that a copy is replaced by a
@@ -106,6 +112,10 @@ assign_parents <- function(GenoM, LifeHistData, Dropout = NULL, Foreign = NULL,
                              sum(!is.na(out$sire)), if (is.null(progress)) "" else .pap_clock(progress)))
   if (!isTRUE(run$converged))
     warning("the final search reached max_rounds before converging", call. = FALSE)
+  if (is.null(settings$pedigree) &&
+      all(is.na(.normalize_life_history(LifeHistData, out$id)$Sex)))
+    warning("no genotyped individual has a known Sex in LifeHistData; dams and sires ",
+            "cannot be told apart, so few or no parents can be assigned", call. = FALSE)
   out
 }
 
@@ -142,7 +152,8 @@ assign_parents <- function(GenoM, LifeHistData, Dropout = NULL, Foreign = NULL,
 #'       margin below Tassign (10, \code{log(100)}). Larger K trades runtime for
 #'       recall; \code{Inf} disables the pre-screen.}
 #'     \item{\code{MinAgeParent}, \code{MaxAgeParent}}{one or two (dam, sire)
-#'       parental age bounds in years (1; default span of the birth years).}
+#'       parental age bounds in years (1; default span of the birth years).
+#'       Two bounds may be named \code{dam} and \code{sire}, in either order.}
 #'     \item{\code{T}, \code{MaxMendelE}}{opposite-homozygote and trio
 #'       Mendelian-error ceilings; default calibrated from the tables.}
 #'     \item{\code{retain}}{true-parent retention target for those ceilings;

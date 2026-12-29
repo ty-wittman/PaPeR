@@ -172,6 +172,7 @@ get_maybe_rel <- function(GenoM, Dropout = NULL, Foreign = NULL, Pedigree = NULL
     res <- res[!key %in% known, , drop = FALSE]
   }
   res <- res[order(-res$LLR), ]
+  rownames(res) <- NULL
   attr(res, "relationship_universe") <- attr(e, "relationship_universe")
   attr(res, "log_base") <- .public_log_base
   res

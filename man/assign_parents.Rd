@@ -20,7 +20,8 @@ are IDs) and columns are loci. Calls are \code{"a/b"} allele pairs;
 \item{LifeHistData}{data frame with \code{ID}, \code{Sex} (1 female, 2 male,
 3 or NA unknown) and \code{BirthYear}, optionally \code{BY.min},
 \code{BY.max} and \code{Year.last}. Every genotyped individual needs a
-birth year or both \code{BY.min} and \code{BY.max}.}
+birth year or both \code{BY.min} and \code{BY.max}. Negative years mean
+unknown, as in Sequoia.}
 
 \item{Dropout}{probability that a true heterozygote is called as one of its
 two homozygotes. One positive number for the whole panel.}
@@ -53,6 +54,12 @@ locus tables are built from the error rates, and the error rate is
 calibrated from the inferred pedigree (see \code{error_calibration} in
 \code{\link{pap_control}}). Remove duplicate samples first with
 \code{\link{find_duplicates}}.
+}
+\details{
+A parent of unknown sex fits the dam and the sire side equally
+  well, so it is assigned only when its role follows from a mate of known
+  sex or from its other offspring. If no genotyped individual has a known
+  sex, few or no parents can be assigned, and a warning says so.
 }
 \examples{
 ex <- pap_example

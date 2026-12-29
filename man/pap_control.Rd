@@ -34,7 +34,8 @@ pap_control(control = list())
     margin below Tassign (10, \code{log(100)}). Larger K trades runtime for
     recall; \code{Inf} disables the pre-screen.}
   \item{\code{MinAgeParent}, \code{MaxAgeParent}}{one or two (dam, sire)
-    parental age bounds in years (1; default span of the birth years).}
+    parental age bounds in years (1; default span of the birth years).
+      Two bounds may be named \code{dam} and \code{sire}, in either order.}
   \item{\code{T}, \code{MaxMendelE}}{opposite-homozygote and trio
     Mendelian-error ceilings; default calibrated from the tables.}
   \item{\code{retain}}{true-parent retention target for those ceilings;

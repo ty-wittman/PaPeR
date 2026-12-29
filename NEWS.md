@@ -16,6 +16,20 @@ Bug fixes:
   individual instead of failing in `rbind()`.
 * `control$T` and `control$MaxMendelE` reject fractions instead of truncating.
 * The vignette's `recode_alleles()` keeps `"0/0"` missing.
+* Negative years in `LifeHistData` (Sequoia's code for unknown, such as -999)
+  are read as missing. They were taken as real years, which could assign wrong
+  parents without a warning.
+* `MinAgeParent` and `MaxAgeParent` with two named values are read by name
+  (`dam` and `sire`); the order used to decide even when the names disagreed.
+* Fractional `Sex` codes are rejected instead of truncated.
+* `assign_parents()` warns when no genotyped individual has a known sex.
+* `get_maybe_rel()` row names run from 1.
+
+Improvements:
+
+* `get_maybe_rel()` and `find_duplicates()` compute each pair of genotypes once
+  per locus instead of once per pair of individuals, with identical results,
+  and can be interrupted.
 
 # PaPeR 0.1.0
 

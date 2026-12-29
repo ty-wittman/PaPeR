@@ -90,6 +90,14 @@ build_tables <- function(freqs, Err = 1e-4, ErrProfile = NULL,
     e <- if (missing(Err)) expand_errors(n_loci = n_loci,
                                          ErrProfile = ErrProfile) else
       expand_errors(Err, n_loci, ErrProfile)
+    single <- which(lengths(freqs) == 1L)
+    if (length(single)) {
+      shown <- if (is.null(loci)) single else loci[single]
+      stop("a monomorphic locus cannot represent positive Err; remove ",
+           length(single), " single-allele locus/loci: ",
+           paste(utils::head(shown, 10L), collapse = ", "),
+           if (length(single) > 10L) ", ...", call. = FALSE)
+    }
     ans <- lapply(seq_len(n_loci), function(l) {
       profile <- if (e$profile_default) NULL else e$ErrProfile
       build_locus_table(freqs[[l]], e$Err[l], profile)

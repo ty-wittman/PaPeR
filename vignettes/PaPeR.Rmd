@@ -204,15 +204,13 @@ cbind(original = raw[, 1], recoded = recode_alleles(raw)[, 1])
 - Every genotyped individual needs a `BirthYear`, or both `BY.min` and
   `BY.max` when the exact year is uncertain. Give a range rather than a guess:
   a wrong exact year can rule out the true parent.
-- Sequoia uses negative numbers for unknown values. Set them to `NA` for
-  PaPeR.
+- Negative years mean unknown, as in Sequoia. An individual with an unknown
+  birth year needs `BY.min` and `BY.max`.
 - IDs must match the genotype row names exactly, so check for stray spaces
   (`trimws()`) and numbers stored as text.
 
 ```{r lifehist, eval = FALSE}
 LH <- LifeHistData
-for (col in intersect(c("BirthYear", "BY.min", "BY.max", "Year.last"), names(LH)))
-  LH[[col]][!is.na(LH[[col]]) & LH[[col]] < 0] <- NA
 LH$ID <- trimws(as.character(LH$ID))
 ```
 

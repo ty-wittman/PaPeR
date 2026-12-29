@@ -25,17 +25,21 @@
   if (!"BY.max" %in% names(lh)) lh$BY.max <- NA_integer_
   if (!"Year.last" %in% names(lh)) lh$Year.last <- NA_integer_
 
-  sx <- suppressWarnings(as.integer(as.character(lh$Sex)))
+  sx <- suppressWarnings(as.numeric(as.character(lh$Sex)))
   bad.sex <- !is.na(lh$Sex) & (is.na(sx) | !sx %in% 1:3)
   if (any(bad.sex))
     stop("Sex must be 1=female, 2=male, or 3/NA=unknown", call. = FALSE)
+  sx <- as.integer(sx)
   sx[sx == 3L] <- NA_integer_
   lh$Sex <- sx
 
   for (z in c("BirthYear", "BY.min", "BY.max", "Year.last")) {
     if (any(!.whole_or_na(lh[[z]])))
       stop(z, " must contain whole numbers or NA", call. = FALSE)
-    lh[[z]] <- suppressWarnings(as.integer(as.character(lh[[z]])))
+    year <- suppressWarnings(as.integer(as.character(lh[[z]])))
+    # Sequoia's code for an unknown year; as a real year it admits wrong parents.
+    year[!is.na(year) & year < 0L] <- NA_integer_
+    lh[[z]] <- year
   }
   one.bound <- xor(is.na(lh$BY.min), is.na(lh$BY.max))
   if (any(one.bound))
@@ -93,6 +97,14 @@
   y <- suppressWarnings(as.numeric(as.character(x)))
   if (anyNA(y) || any(!is.finite(y)) || any(y != floor(y)))
     stop(name, " must contain whole numbers", call. = FALSE)
+  # Two named bounds are read by name; unnamed ones are dam, then sire.
+  if (length(y) == 2L && !is.null(names(x))) {
+    side <- if (setequal(names(x), c("M", "P"))) c("M", "P") else c("dam", "sire")
+    if (!setequal(names(x), side))
+      stop("the two values of ", name, " must be named dam and sire, or unnamed",
+           call. = FALSE)
+    y <- y[match(side, names(x))]
+  }
   as.integer(rep(y, length.out = 2L))
 }
 
