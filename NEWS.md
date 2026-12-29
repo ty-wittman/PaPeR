@@ -28,8 +28,7 @@ Bug fixes:
 Improvements:
 
 * `get_maybe_rel()` and `find_duplicates()` compute each pair of genotypes once
-  per locus instead of once per pair of individuals, with identical results,
-  and can be interrupted.
+  per locus instead of once per pair of individuals, with identical results.
 
 # PaPeR 0.1.0
 
