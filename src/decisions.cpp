@@ -1,10 +1,46 @@
 #include "decisions.h"
 #include "scoring.h"
 namespace pap_internal::search {
+namespace {
+// A candidate whose best other relationship is ahead of parenthood by more than
+// this is a relative of another kind and contests nobody.
+const double clearly_another_relative_ln = -2.0 * std::log(10.0);
 
+// Whether a refused candidate could still be the better parent. One that fits
+// exactly as well as the child's own child does not say which of the two is the
+// parent, and as the child's child it leaves the place to others.
+bool contender(double evidence, double tie_tolerance) {
+  return !(evidence <= clearly_another_relative_ln) && !objective_tie(evidence, 0.0, tie_tolerance);
+}
+
+// Which of a set's places, the mother's and the father's column, a refused set
+// contests by naming somebody else there. One that also fills a place this set
+// leaves empty contests none: a pair refused for one parent never stands against
+// the other parent alone. Parents the child already has are not in question.
+std::array<bool, 2> contested_places(const SearchInputs& input, const ConfigurationScore& row,
+    const ConfigurationScore& refused, const ConfigurationScore& current,
+    const pap_internal::role_groups::RoleGroups& roles) {
+  std::array<bool, 2> out{{false, false}};
+  if (refused.nparents == 0 || refused.nparents > row.nparents) return out;
+  const auto role = [&](int id) { return roles.known(id) ? roles.column(id) : 0; };
+  const std::array<int, 2> own{{row.dam, row.sire}}, other{{refused.dam, refused.sire}};
+  const std::array<double, 2> evidence{{refused.dam_relationship_ln, refused.sire_relationship_ln}};
+  const bool shared = has_parent(refused, row.dam) || has_parent(refused, row.sire);
+  for (int place = 0; place < 2; ++place) {
+    if (!own[place] || has_parent(refused, own[place]) || has_parent(current, own[place])) continue;
+    for (int at = 0; at < 2; ++at) {
+      if (!other[at] || has_parent(row, other[at]) || !contender(evidence[at], input.tie_tolerance)) continue;
+      const int first = role(own[place]), second = role(other[at]);
+      // Beside a shared parent both take the remaining place.
+      if ((shared && refused.nparents == 2) || !first || !second || first == second) out[place] = true;
+    }
+  }
+  return out;
+}
+}
 
 void compute_diagnostics(
-    const SearchInputs& input, int current_index,
+    const SearchInputs& input, const pap_internal::role_groups::RoleGroups& roles, int current_index,
     std::vector<ConfigurationScore>& configurations,
     const std::vector<SideReduction>* precomputed,
     std::vector<SideReduction>* numerical_out) {
@@ -54,6 +90,8 @@ void compute_diagnostics(
       configurations[i].full_operational_ln = reduction[i].operational_ln;
       configurations[i].full_alternative_ln = reduction[i].alternative_ln;
       configurations[i].full_relationship_ln = reduction[i].relationship_ln;
+      configurations[i].dam_relationship_ln = reduction[i].side_relationship_ln[0];
+      configurations[i].sire_relationship_ln = reduction[i].side_relationship_ln[1];
       configurations[i].relationship_comparison_available =
         reduction[i].comparison_available;
       configurations[i].full_proven_rejected =
@@ -179,8 +217,43 @@ void compute_diagnostics(
       row.joint_identity_ln=live->joint_identity(row.dam,row.sire);
     }
   }
-  const std::vector<double> identity_margins =
+  std::vector<double> identity_margins =
     identity_margin_values(configurations, true);
+  // The leading set must also lead the refused sets that name somebody else in
+  // one of its places: a candidate too weak to be assigned can still be the
+  // better one. Only the leader can be assigned, so only its
+  // rivals are read, mostly from the values the support gates already asked for.
+  if (auto* live = pap_internal::native_demand::live; live && input.joint_identity_objective) {
+    int leader = -1;
+    for (std::size_t i = 0; i < configurations.size(); ++i)
+      if (configurations[i].nparents > 0 && identity_competitor(configurations[i]) &&
+          identity_margins[i] > input.identity_margin_ln) leader = static_cast<int>(i);
+    if (leader >= 0) {
+      const ConfigurationScore& best = configurations[static_cast<std::size_t>(leader)];
+      std::array<double, 2> lead{{R_PosInf, R_PosInf}};
+      for (const ConfigurationScore& refused : configurations) {
+        if (!refused.hard_feasible || refused.status != 0 || !refused.trio_me_pass ||
+            identity_competitor(refused)) continue;
+        const auto places = contested_places(input, best, refused, configurations[current_index], roles);
+        if (!places[0] && !places[1]) continue;
+        const double ahead = log_contrast(decision_objective(best), live->joint_identity(refused.dam, refused.sire));
+        for (int place = 0; place < 2; ++place)
+          if (places[place] && !ISNAN(lead[place]) && !(lead[place] <= ahead)) lead[place] = ahead;
+      }
+      const double margin = identity_margins[static_cast<std::size_t>(leader)];
+      const auto settled = [&](int place) { return lead[place] > input.identity_margin_ln; };
+      identity_margins[static_cast<std::size_t>(leader)] = ISNAN(lead[0]) || ISNAN(lead[1]) ? NA_REAL :
+        std::min({margin, lead[0], lead[1]});
+      // With one place contested, the other parent still leads everyone in its
+      // own place. It is assigned alone if it passes its own gates.
+      if (best.nparents == 2 && settled(0) != settled(1)) {
+        const int place = settled(0) ? 0 : 1, parent = place == 0 ? best.dam : best.sire;
+        for (std::size_t i = 0; i < configurations.size(); ++i)
+          if (configurations[i].nparents == 1 && has_parent(configurations[i], parent))
+            identity_margins[i] = std::min(margin, lead[place]);
+      }
+    }
+  }
   for (std::size_t i = 0; i < configurations.size(); ++i) {
     ConfigurationScore& configuration = configurations[i];
     configuration.identity_margin_ln = identity_margins[i];

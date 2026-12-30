@@ -171,6 +171,8 @@ struct ConfigurationScore {
   bool gate_deferred = false;
   bool staged_parent_precomputed=false;
   double full_relationship_ln = NA_REAL;
+  // The same for each parent of the set: parenthood against its best other relationship.
+  double dam_relationship_ln = NA_REAL, sire_relationship_ln = NA_REAL;
   double full_operational_ln = NA_REAL;
   double full_alternative_ln = NA_REAL;
   bool assignment_confident = false;

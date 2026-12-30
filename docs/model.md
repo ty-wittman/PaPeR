@@ -176,7 +176,15 @@ I(c) = ln P(E_c | c) − ln P(E_c | focal unrelated to d and s),     I(0,0) = 0
 own ancestry and any relationship between them; only the focal's proposed
 links are removed. Another candidate's data never enters *I(c)*. The chooser
 takes the configuration with the highest identity. It must beat the best
-competing configuration by `margin` (base 10).
+competing configuration by `margin` (base 10). It must also lead, by the same
+margin, every refused configuration that names somebody else in one of its
+places: a candidate too weak to be assigned can still be the better one, though
+it cannot be named. If only one parent of the leading pair is contested, the
+other is assigned alone when it passes its own gates. A refused candidate
+contests nothing when it also fills a place the leader leaves empty, when it can
+only be the child's other parent, when another relationship explains it more
+than 100 times better than parenthood, or when it fits exactly as well as the
+child's own child.
 
 **Support.** A new parent must have positive support beyond `Tassign`:
 

@@ -7,7 +7,7 @@ struct ConfigurationScore;
 struct SideReduction;
 
 void compute_diagnostics(
-    const SearchInputs& input, int current_index,
+    const SearchInputs& input, const pap_internal::role_groups::RoleGroups& roles, int current_index,
     std::vector<ConfigurationScore>& configurations,
     const std::vector<SideReduction>* precomputed=nullptr,
     std::vector<SideReduction>* numerical_out=nullptr);

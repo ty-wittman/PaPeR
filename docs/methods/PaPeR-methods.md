@@ -330,7 +330,7 @@ and each support that applies (a parent not already assigned, and the pair when 
 
 **Relationship gate.** Each proposed parent must beat its best admitted rival: $\Lambda_u>\tau$ in (13) for each tested side. For a pair, the smaller of the two sides must pass.
 
-**Choice.** Among the configurations that pass every gate, PaPeR picks the one with the largest identity score. It must also beat the next best configuration by a margin, $I(c)-\max_{c'\ne c}I(c')>\text{margin}\cdot\ln 10$, with margin 0.5 by default. Ties within $10^{-6}$ go to the current parents, then to fewer parents, then to input order. A current parent is never removed just because "no parent" scores competitively. It is removed only if it now fails a gate or is replaced by a better-supported configuration.
+**Choice.** Among the configurations that pass every gate, PaPeR picks the one with the largest identity score. It must also beat the next best configuration by a margin, $I(c)-\max_{c'\ne c}I(c')>\text{margin}\cdot\ln 10$, with margin 0.5 by default. The leader must also lead, by the same margin, every configuration that failed a gate but names somebody else in one of its places: a candidate too weak to be assigned can still be the better one. If only one member of a leading pair is contested, the other is assigned alone when it passes its own gates. A refused candidate contests nothing if it also fills a place the leader leaves empty, if it can only be the child's other parent, if its best rival relationship beats parenthood by more than $2\ln 10$, or if it fits exactly as well as the child's own offspring would. Ties within $10^{-6}$ go to the current parents, then to fewer parents, then to input order. A current parent is never removed just because "no parent" scores competitively. It is removed only if it now fails a gate or is replaced by a better-supported configuration.
 
 Supports are computed before the relationship panel. A configuration that fails its support test is never scored against rivals, and that ordering saves most of the cost of the gates.
 
@@ -561,7 +561,7 @@ The table shows why pairwise likelihoods are not enough for parentage in a pedig
 
 ## 10. Verification and performance
 
-**Exactness checks.** The test suite (about 3,900 expectations) checks the likelihood machinery against independent calculations:
+**Exactness checks.** The test suite (about 4,600 expectations) checks the likelihood machinery against independent calculations:
 
 - Final LLRs on small pedigrees are compared with brute-force enumeration over every latent genotype, with the emissions recomputed independently inside the test.
 - Pairwise relationship likelihoods are compared with CKMRsim's relationship matrices (Section 9.2), to within $10^{-12}$, when that package is installed.
