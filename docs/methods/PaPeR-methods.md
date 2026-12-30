@@ -260,7 +260,7 @@ Before ordering, *barren* variables are pruned: unobserved individuals with no e
 
 Loops inside a question, such as two proposed parents that are siblings, are ordinary undirected cycles in the factor graph and are contracted exactly. Only *directed* inheritance cycles are impossible, and a hypothesis that would create one is rejected as inapplicable.
 
-One subtlety concerns births that the forest has cut (Section 3.4). Relationship questions keep such births explicit and exact, because sibling and avuncular hypotheses depend on them. Identity questions read every current birth, cut or not, from the stored messages, so that all configurations of a visit see the same cuts. Near a cut loop, identity scores therefore share the forest approximation, while relationship tests do not.
+One subtlety concerns births that the forest has cut (Section 3.4). Relationship questions keep such births explicit and exact, because sibling and avuncular hypotheses depend on them. Identity questions do the same for the births of the proposed parents and of the focal individual's grandparents: read from the stored messages, a proposed parent would lose the evidence behind the cut link to its own mother or father. Only links cut further back than these births keep the forest approximation. (Version 0.1.0 read all births of identity questions from the stored messages.)
 
 Three outcomes are distinguished, and never confused:
 
@@ -553,6 +553,7 @@ The table shows why pairwise likelihoods are not enough for parentage in a pedig
 
 - Final LLRs on small pedigrees are compared with brute-force enumeration over every latent genotype, with the emissions recomputed independently inside the test.
 - Pairwise relationship likelihoods are compared with CKMRsim's relationship matrices (Section 9.2), to within $10^{-12}$, when that package is installed.
+- On planted pedigrees with loops, the comparison between parent pairs is checked against exact summation over all genotypes, to within $10^{-10}$.
 - A test on a looped pedigree checks that warm (incrementally updated), cold (rebuilt from scratch), unpruned and move-by-move replayed evaluations give the same decisions and values.
 - During development, rebuilding all messages and plans from scratch reproduced the incrementally maintained values for 2,674 questions to within $3.6\times10^{-12}$, and pruning barren variables changed 916 questions by at most $1.4\times10^{-12}$ (natural-log units). On loop-free pedigrees, message-based questions matched a reference implementation that wrote out the full ancestry explicitly to within $7\times10^{-15}$. That reference has since been removed from the code.
 - For this report, the forest messages were checked again against brute-force enumeration on small loop-free pedigrees (agreement to machine precision), and against small looped pedigrees, where they differ as Section 3.4 describes.

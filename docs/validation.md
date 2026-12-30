@@ -92,6 +92,35 @@ On SNPs the two find about the same parents, and PaPeR makes fewer wrong
 assignments. A later change to how evidence is gathered altered only one of
 these results (one more correct dam).
 
+## Changes since version 0.1.0
+
+These checks use simulated populations, with 0.25% of allele copies replaced by
+a random allele and 3% of calls missing:
+
+- **Inbred** (9 datasets): 304 individuals over seven birth years from 24
+  founders, five breeding females and five breeding males a year, 10% of
+  individuals ungenotyped; 150 or 300 SNPs, or 50 microhaplotypes.
+- **Larger, outbred** (1): 620 individuals, 25% ungenotyped, 120 SNPs.
+- The two panels of `pap_example`.
+
+**Parent pairs near pedigree loops.** The comparison between possible parents
+now reads each proposed parent's own birth in full, also where a loop in the
+pedigree cuts one of its links. On planted loops of four kinds (a web of shared
+mates without inbreeding, a parent mated with its own father, half-sibling
+parents and half-sibling grandparents) the comparison equals exact summation over
+all genotypes to 1e-10; before, 41 of the 96 checks failed
+(`tests/testthat/test-parent-pair-evidence-reads-cut-links-exactly.R`).
+
+Over the 12 datasets, two children changed, both in inbred 150-SNP panels:
+
+| Child | Before | Now | Why |
+|---|---|---|---|
+| in inbred panel 2 | no father | a grandparent, wrong | the true father is not genotyped. With its own ancestry read in full the grandparent leads by 0.67 (0.5 is needed) |
+| in inbred panel 3 | the true father | no father | the lead was 1.25 with evidence missing, and is between 0.4 and 0.5 with it |
+
+Both are close calls between relatives. The corrected value is the exact one;
+no final LLR of an unchanged parent moved.
+
 ## Blind test sets
 
 Three rounds of blind tests were run with the truth sealed before any run and

@@ -500,8 +500,10 @@ Plan plan_model(const ::relationship_topology::TopologyModel& source, const Fore
   // A typed birth that repeats an uncut current birth is read from the stored
   // layer. With defer_cut_births (raw questions, which only change the
   // focal's parents) a current birth is deferred even when the forest cut it,
-  // so every configuration sees the same cuts. Relationship hypotheses keep
-  // cut current births exact: sibling and avuncular structures depend on them.
+  // so every configuration sees the same cuts. Relationship hypotheses and
+  // parent-pair comparisons keep cut current births exact: sibling and avuncular
+  // structures depend on them, and a proposed parent's own evidence is lost
+  // when the link to its mother or father is read as cut.
   std::vector<unsigned char> birth(nodes, 0);
   for (int i = 0; i < nodes; ++i) {
     const auto& node = m.nodes[i];
