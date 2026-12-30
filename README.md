@@ -113,7 +113,7 @@ calibration, final LLRs and how to prepare your own data.
 | Input | Format |
 |---|---|
 | `GenoM` | Character matrix, one row per individual (row names are IDs) and one column per locus. Calls are `"a/b"` with alleles numbered `1..k` at each locus; `"0"` is missing. SNPs use alleles 1 and 2. |
-| `LifeHistData` | Data frame with `ID`, `Sex` (1 female, 2 male, 3 or `NA` unknown) and `BirthYear`; optionally `BY.min`, `BY.max` for uncertain birth years and `Year.last`. As in Sequoia. |
+| `LifeHistData` | Data frame with `ID`, `Sex` (1 female, 2 male, 3 or `NA` unknown) and `BirthYear`; optionally `BY.min`, `BY.max` for uncertain birth years and `Year.last`. As in Sequoia. Individuals of unknown sex can be assigned as parents (see below). |
 | `Dropout`, `Foreign` | Microhaplotype error rates: the chance that a true heterozygote is called as a homozygote, and the chance that an allele copy is replaced by a random allele. Starting values are enough. Foreign should be a tiny positive number |
 | `control` | Every other setting; `pap_control()` lists them with their defaults. |
 
@@ -128,6 +128,11 @@ Before running PaPeR on your own data:
 - **Give uncertain birth years as a range** (`BY.min`, `BY.max`) rather than
   a best guess. A wrong exact year can rule out the true parent.
 - **Remove duplicate samples** with `find_duplicates()` first.
+- **Parents of unknown sex.** A parent whose sex is not recorded is assigned like
+  any other, and is named under `dam` or `sire` only when something says which:
+  a mate whose sex is recorded, or the age limits. Otherwise the parent is in
+  `parent1_sex_unknown` or `parent2_sex_unknown`. `attr(ped, "inferred_sex")`
+  lists every such parent, the role and what it rests on.
 
 ## Relationship to Sequoia
 
@@ -204,8 +209,8 @@ flowchart LR
    locus gets genotype, transmission and emission tables for the chosen error
    model.
 2. **Candidates.** Each individual gets a short list of possible parents that
-   are the right sex and age and pass the opposite-homozygote and
-   unconditional likelihood screens.
+   are the right age, could be of the right sex, and pass the
+   opposite-homozygote and unconditional likelihood screens.
 3. **Search.** In rounds, each individual's candidate dam–sire configurations
    are scored. A parent is accepted when its configuration has the highest
    likelihood and beats every alternative relationship by `Tassign`. Accepted

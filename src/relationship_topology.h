@@ -111,6 +111,7 @@ inline Life materialize_life(const Life& life) {
   result.sex_overrides = life.sex_overrides;
   result.min_age = life.min_age;
   result.max_age = life.max_age;
+  result.open_parents = life.open_parents;
   return result;
 }
 
@@ -265,7 +266,7 @@ class Builder {
   static std::string transfer_input(const Input& input){
     auto key=bound_fingerprint(input);using pap_internal::topology_templates::append;
     append(key,bool(input.life));if(input.life){const auto& l=*input.life;append(key,l.min_age);append(key,l.max_age);
-      for(const auto& n:input.nodes)if(n.typed_id>0){append(key,life_sex_value(l,n.typed_id));append(key,life_value(l.birth_lo,l.borrowed_birth_lo,n.typed_id));append(key,life_value(l.birth_hi,l.borrowed_birth_hi,n.typed_id));append(key,life_value(l.year_last,l.borrowed_year_last,n.typed_id));}}
+      for(const auto& n:input.nodes)if(n.typed_id>0){append(key,life_sex_value(l,n.typed_id));append(key,life_value(l.birth_lo,l.borrowed_birth_lo,n.typed_id));append(key,life_value(l.birth_hi,l.borrowed_birth_hi,n.typed_id));append(key,life_value(l.year_last,l.borrowed_year_last,n.typed_id));if(!l.open_parents.empty())append(key,l.open_parent(n.typed_id));}}
     return key;
   }
   static bool transferred(const Input& input,TopologyModel& model,const std::string& tag){
@@ -628,6 +629,21 @@ class Builder {
         : from(f), to(t), upper(u), reason(r) {}
   };
 
+  // Whether a birth has a parent who may be the mother or the father.
+  static bool either_role(const TopologyModel& model, const Life& life, std::size_t v) {
+    const TopologyNode& node = model.nodes[v];
+    if (life.open_parents.empty() || !node.has_birth) return false;
+    if (node.either_role) return true;
+    for (int p : node.parents) if (p >= 0 && life.open_parent(model.nodes[static_cast<std::size_t>(p)].typed_id)) return true;
+    return false;
+  }
+  static double least_age(const TopologyModel& model, const Life& life, std::size_t v, int side) {
+    return either_role(model, life, v) ? std::min(life.min_age[0], life.min_age[1]) : life.min_age[static_cast<std::size_t>(side)];
+  }
+  static double most_age(const TopologyModel& model, const Life& life, std::size_t v, int side) {
+    return either_role(model, life, v) ? std::max(life.max_age[0], life.max_age[1]) : life.max_age[static_cast<std::size_t>(side)];
+  }
+
   static long long integer_age(double value, bool lower) {
     const double rounded = lower ? std::ceil(value) : std::floor(value);
     const double safe = static_cast<double>(std::numeric_limits<long long>::max() / 2048);
@@ -665,7 +681,7 @@ class Builder {
       for (int side = 0; side < 2; ++side) {
         const int p = model.nodes[v].parents[side];
         roles[p] |= 1 << side;
-        const double lo = life.min_age[side], hi = life.max_age[side];
+        const double lo = least_age(model, life, v, side), hi = most_age(model, life, v, side);
         if (std::isnan(lo) || std::isnan(hi) || hi < lo) return false;
         long long age;
         if (!safe_difference(birth[v], birth[p], age) || age < integer_age(lo, true)) return false;
@@ -766,6 +782,7 @@ class Builder {
               life_value(life.birth_lo, life.borrowed_birth_lo, node.typed_id),
               life_value(life.birth_hi, life.borrowed_birth_hi, node.typed_id),
               life_value(life.year_last, life.borrowed_year_last, node.typed_id)}) add(value);
+          if (!life.open_parents.empty()) add(life.open_parent(node.typed_id));
         }
         ++cache.requests;
         const bool hit = cache.valid.count(key);
@@ -812,7 +829,7 @@ class Builder {
       if(years[v]!=INT_MIN&&years[p]!=INT_MIN){
         const int child_id=model.nodes[v].typed_id,parent_id=model.nodes[p].typed_id;
         if(child_id>0&&size_t(child_id)<=cache->source_parents.size()&&cache->source_parents[child_id-1][side]==parent_id){continue;}
-        long long age=static_cast<long long>(years[v])-years[p];bool edge_ok=age>=minimum[side]&&(!bounded[side]||age<=maximum[side])&&(last[p]==INT_MIN||years[v]<=last[p]);typed_feasible&=edge_ok;}
+        long long age=static_cast<long long>(years[v])-years[p];bool edge_ok=(either_role(model,life,v)?age>=least_age(model,life,v,side)&&age<=most_age(model,life,v,side):age>=minimum[side]&&(!bounded[side]||age<=maximum[side]))&&(last[p]==INT_MIN||years[v]<=last[p]);typed_feasible&=edge_ok;}
       else if(years[v]==INT_MIN&&years[p]==INT_MIN){int a=root(v),b=root(p);if(a!=b)parent[a]=b;}
     }
     for(size_t v=0;v<n;++v){int sex=life_sex_value(life,model.nodes[v].typed_id);if(roles[v]==3){inapplicable("Ordinary parent-role conflict for "+model.nodes[v].label);}if((sex==1&&(roles[v]&2))||(sex==2&&(roles[v]&1))){inapplicable("Known sex incompatible with parent side for "+model.nodes[v].label);}}
@@ -831,7 +848,7 @@ class Builder {
       std::vector<int> index(n,-1),local_roles(n);for(size_t i=0;i<nodes.size();++i)index[nodes[i]]=i;
       for(int v:nodes)if(model.nodes[v].has_birth)for(int side=0;side<2;++side){int p=model.nodes[v].parents[side];if(index[p]>=0&&(years[v]==INT_MIN||years[p]==INT_MIN))local_roles[p]|=1<<side;}
       std::string shape,key;add(shape,nodes.size());add(shape,life.min_age);add(shape,life.max_age);long long anchor=0;for(int v:nodes)if(years[v]!=INT_MIN){anchor=years[v];break;}
-      for(int v:nodes){bool typed=years[v]!=INT_MIN;add(shape,typed);for(int p:model.nodes[v].parents){int mapped=p<0||typed&&years[p]!=INT_MIN?-1:index[p];add(shape,mapped);}
+      for(int v:nodes){bool typed=years[v]!=INT_MIN;add(shape,typed);if(!life.open_parents.empty())add(shape,either_role(model,life,v));for(int p:model.nodes[v].parents){int mapped=p<0||typed&&years[p]!=INT_MIN?-1:index[p];add(shape,mapped);}
         long long birth=typed?static_cast<long long>(years[v])-anchor:0;add(key,birth);bool dated=local_roles[v]&&last[v]!=INT_MIN;add(key,dated);if(dated){long long relative=static_cast<long long>(last[v])-anchor;add(key,relative);}}
 
       auto found=cache->shapes.find(shape);if(found==cache->shapes.end()){size_t charge=shape.capacity()+nodes.size()*sizeof(int)+sizeof(rl::Template)+128;if(charge>cache->limit-cache->bytes){return false;}rl::Template t;for(int v:nodes)t.roles.push_back(roles[v]);found=cache->shapes.emplace(std::move(shape),std::move(t)).first;cache->bytes+=charge;}
@@ -845,7 +862,7 @@ class Builder {
     // original constraint order; only display labels are rebound on lookup.
 
     std::string negative;add(negative,n);add(negative,life.min_age);add(negative,life.max_age);
-    for(size_t v=0;v<n;++v){const auto& node=model.nodes[v];add(negative,node.has_birth);add(negative,node.parents);bool typed=node.typed_id>0;add(negative,typed);add(negative,years[v]);add(negative,last[v]);}
+    for(size_t v=0;v<n;++v){const auto& node=model.nodes[v];add(negative,node.has_birth);add(negative,node.parents);bool typed=node.typed_id>0;add(negative,typed);add(negative,years[v]);add(negative,last[v]);if(!life.open_parents.empty())add(negative,either_role(model,life,v));}
     auto format_failure=[&](const rl::Outcome& result){std::ostringstream text;text<<"Joint birth/age/Year.last constraints infeasible:";for(const auto& edge:result.cycle){const auto& node=model.nodes[edge.node];std::string reason;
       if(edge.kind==1)reason=node.label+" birth >= "+integer_string(life_value(life.birth_lo,life.borrowed_birth_lo,node.typed_id));else if(edge.kind==2)reason=node.label+" birth <= "+integer_string(life_value(life.birth_hi,life.borrowed_birth_hi,node.typed_id));else if(edge.kind==3||edge.kind==4)reason=model.nodes[edge.parent].label+" -> "+node.label+(edge.kind==3?" minimum ":" maximum ")+side_name(edge.side)+" age";else reason=model.nodes[edge.parent].label+" Year.last >= birth("+node.label+")";text<<" ["<<reason<<"]";}return text.str();};
 
@@ -860,7 +877,7 @@ class Builder {
     for(auto& m:missing){
       if(m.shape->outcomes.count(m.key))continue;
       TopologyModel component;std::vector<int> index(n,-1);
-      for(int v:m.nodes){index[v]=component.nodes.size();component.nodes.push_back(model.nodes[v]);}
+      for(int v:m.nodes){index[v]=component.nodes.size();component.nodes.push_back(model.nodes[v]);component.nodes.back().either_role=either_role(model,life,v);}
       std::vector<std::array<bool,2>> edges(component.nodes.size(),{{false,false}});
       for(size_t i=0;i<m.nodes.size();++i){int v=m.nodes[i];auto& node=component.nodes[i];
         if(!node.has_birth)continue;
@@ -909,8 +926,8 @@ class Builder {
         const int parent = node.parents[static_cast<std::size_t>(side)];
         roles[static_cast<std::size_t>(parent)] |= 1 << side;
         const TopologyNode& source = model.nodes[static_cast<std::size_t>(parent)];
-        const double lower = life.min_age[static_cast<std::size_t>(side)];
-        const double upper = life.max_age[static_cast<std::size_t>(side)];
+        const double lower = least_age(model, life, child, side);
+        const double upper = most_age(model, life, child, side);
         if (std::isnan(lower) || std::isnan(upper) || upper < lower)
           throw Failure(TopologyStatus::Unsupported, "Invalid side-specific age bounds");
         const long long minimum = integer_age(lower, true);

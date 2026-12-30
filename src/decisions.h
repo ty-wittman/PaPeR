@@ -1,5 +1,6 @@
 #pragma once
 #include <vector>
+#include "role_groups.h"
 namespace pap_internal::search {
 struct SearchInputs;
 struct ConfigurationScore;
@@ -17,5 +18,10 @@ int choose_configuration(
     const std::vector<ConfigurationScore>& configurations,
     bool& near_tie, int& rejection_reason);
 
+int reconsider_current_parents(
+    const SearchInputs& input, int current_index, int chosen_index,
+    const std::vector<ConfigurationScore>& configurations,
+    const std::vector<int>& newly_possible,
+    std::vector<pap_internal::role_groups::Reconsidered>& compared);
 
 }

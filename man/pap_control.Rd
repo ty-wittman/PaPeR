@@ -42,7 +42,9 @@ pap_control(control = list())
   \item{\code{retain}}{true-parent retention target for those ceilings;
     default \code{0.9999^(1/N)}.}
   \item{\code{pedigree}}{optional starting pedigree (\code{id}, \code{dam},
-    \code{sire}) of genotyped parents.}
+    \code{sire}, optionally \code{parent1_sex_unknown} and
+    \code{parent2_sex_unknown}) of genotyped parents. It gives links, not
+    sexes: the role of a parent of unrecorded sex is worked out anew.}
   \item{\code{max_rounds}}{maximum search rounds (41).}
   \item{\code{CalcLLR}}{add read-only final parent LLRs (\code{FALSE}).}
   \item{\code{evidence}}{\code{"ancestral"} (default) or the experimental

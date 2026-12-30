@@ -14,8 +14,11 @@ calc_llr(
 )
 }
 \arguments{
-\item{Pedigree}{data frame with \code{id}, \code{dam}, \code{sire}. All IDs
-and assigned parents must be genotyped. Omitted genotyped rows are founders.}
+\item{Pedigree}{data frame with \code{id}, \code{dam}, \code{sire}, and
+optionally \code{parent1_sex_unknown} and \code{parent2_sex_unknown} for
+parents who may be either. All IDs and assigned parents must be genotyped.
+Omitted genotyped rows are founders. A parent of unrecorded sex named as
+\code{dam} or \code{sire} is taken to be the mother or father.}
 
 \item{GenoM}{genotype matrix or data frame. Rows are individuals (row names
 are IDs) and columns are loci. Calls are \code{"a/b"} allele pairs;
@@ -39,9 +42,12 @@ Unknown names are an error.}
 }
 \value{
 The supplied pedigree with base-10 \code{LLRdam}, \code{LLRsire},
-  \code{LLRpair} (the smaller side, only when both parents are assigned),
-  \code{OHdam}, \code{OHsire}, \code{MEpair}, and \code{DamLLRStatus},
-  \code{SireLLRStatus}, \code{PairLLRStatus}. Status is \code{"available"},
+  \code{LLRparent1}, \code{LLRparent2} (for the parents of unknown sex: the
+  lower of the values in the two roles), \code{LLRpair} (the smaller of the
+  two parents', only when both are assigned), \code{OHdam}, \code{OHsire},
+  \code{OHparent1}, \code{OHparent2}, \code{MEpair}, and
+  \code{DamLLRStatus}, \code{SireLLRStatus}, \code{Parent1LLRStatus},
+  \code{Parent2LLRStatus}, \code{PairLLRStatus}. Status is \code{"available"},
   \code{"not_assigned"}, or \code{"unavailable"}. Unavailable calculations
   and unassigned sides have \code{NA} LLRs. Row order and parent links are
   preserved. Attributes \code{final_llr_evidence}, \code{final_llr_hypotheses}

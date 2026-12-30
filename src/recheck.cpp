@@ -74,6 +74,7 @@ int run_recheck_wave(RecheckContext& context, int round) {
     record_complete_evaluations(recheck_summary);
     marking_round = round;
     mark_complete_rechecks_stale(recheck_moves, graph_revision);
+    context.mark_freed_roles(recheck_result);
 
     std::vector<int> dirty_nodes;
     if (as<bool>(inputs["adaptive_selective_publisher"])) {

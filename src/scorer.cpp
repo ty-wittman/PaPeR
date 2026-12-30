@@ -204,8 +204,35 @@ pap_internal::pedigree_likelihood::program_registry_enabled()=!flag("likelihood_
 struct ScorerVisit:pap_internal::native_demand::LiveScorer {
  bool locus_batches_ready=false;
  List input;LiveSession& session;const std::vector<Locus>& data;std::optional<pap_internal::candidate_catalog::Visit> visit;Store& store;
- std::map<std::array<int,3>,std::unique_ptr<pap_internal::candidate_catalog::Visit::Context>> contexts;
- std::unique_ptr<pap_internal::candidate_catalog::Visit::Raw> raw;
+ // Each question's own arrangement (reading 0), then the other readings of
+ // rivals that tie an open role group. A hypothesis code carries its reading.
+ static constexpr int reading_codes=4096;
+ std::map<std::array<int,4>,std::unique_ptr<mc::Visit::Context>> contexts;
+ std::map<std::array<int,3>,std::vector<mc::Visit::OtherReading>> readings;
+ const std::vector<mc::Visit::OtherReading>& other_readings(int candidate,int side,int opposite){
+  auto [at,fresh]=readings.try_emplace({{candidate,side,opposite}});
+  if(fresh&&visit->roles->any()){
+   std::vector<int> codes;const auto suite=identity_suite();
+   for(int code=0;code<25;++code)codes.push_back(code);
+   if(suite==pap_internal::hypothesis_suite::Suite::S7)codes.insert(codes.end(),{25,26});
+   for(const auto& [code,v]:visit->variants)if(pap_internal::hypothesis_suite::contains(suite,code)&&
+     !(visit->full.at(v.definition).parent_numerator&&!v.reverse))codes.push_back(code);
+   at->second=visit->other_readings(candidate,side,opposite,codes);
+  }
+  return at->second;
+ }
+ mc::Visit::Context& relationship_context(int candidate,int side,int opposite,int reading){
+  auto& context=contexts[{{candidate,side,opposite,reading}}];
+  if(!context){const auto* other=reading?&other_readings(candidate,side,opposite).at(reading-1):nullptr;
+   context=std::make_unique<mc::Visit::Context>(*visit,candidate,other?other->side:side,opposite,other?&other->arranged:nullptr);}
+  return *context;
+ }
+ std::map<mc::Visit::Arrangement,std::unique_ptr<mc::Visit::Raw>> raws;
+ mc::Visit::Raw& raw_context(int dam,int sire){
+  auto arranged=visit->arrangement(dam,sire);auto& raw=raws[arranged];
+  if(!raw)raw=std::make_unique<mc::Visit::Raw>(*visit,arranged);
+  return *raw;
+ }
  // pedigree likelihood visit state. Messages live on a forest that is either built for this
  // visit (refresh 0: the focal's links removed, cuts far from the question
  // individuals) or stored in the session and rebuilt per graph revision (1)
@@ -226,7 +253,8 @@ struct ScorerVisit:pap_internal::native_demand::LiveScorer {
   if(likelihood_active)return;
 
   auto t=Clock::now();int n=visit->parents.nrow();std::vector<int> d(n+1,0),s(n+1,0);
-  for(int v=1;v<=n;++v){d[v]=visit->parents(v-1,0);s[v]=visit->parents(v-1,1);}
+  for(int v=1;v<=n;++v){d[v]=visit->parents(v-1,0);s[v]=visit->parents(v-1,1);
+   pap_internal::role_groups::forest_columns(visit->life.sex,d[v],s[v]);}
   if(store.config.likelihood_refresh==0){
    d[visit->focal]=s[visit->focal]=0;std::vector<int> seeds=visit->candidates;seeds.push_back(visit->focal);
    likelihood_forest=std::make_unique<pap_internal::pedigree_likelihood::Forest>();likelihood_forest->build(d,s,seeds);likelihood_forest->ancestral=store.config.likelihood_ancestral;likelihood_messages.clear();likelihood_messages.resize(data.size());
@@ -332,8 +360,8 @@ struct ScorerVisit:pap_internal::native_demand::LiveScorer {
   likelihood_optional.request(key,bool(entry));
   if(!entry){auto build_started=Clock::now();entry=std::make_shared<LikelihoodEntry>();pap_internal::candidate_catalog::Model built;
    if(tags.kind==5){built.topology=identity_model(tags.dam,tags.sire,hypothesis,tags.term).topology;}
-   else if(tags.kind==3){if(!raw)raw=std::make_unique<pap_internal::candidate_catalog::Visit::Raw>(*visit);built=visit->raw(*raw,tags.dam,tags.sire,raw_table?1:tags.term);}
-   else{auto& context=contexts[{{tags.candidate,tags.side,opposite}}];if(!context)context=std::make_unique<pap_internal::candidate_catalog::Visit::Context>(*visit,tags.candidate,tags.side,opposite);built=visit->relationship(*context,hypothesis,opposite);}
+   else if(tags.kind==3)built=visit->raw(raw_context(tags.dam,tags.sire),tags.dam,tags.sire,raw_table?1:tags.term);
+   else built=visit->relationship(relationship_context(tags.candidate,tags.side,opposite,hypothesis/reading_codes),hypothesis%reading_codes,opposite);
    const auto& topology=built.source();likelihood_topology_seconds+=elapsed(build_started);
    if(!topology.ready()){entry->state=topology.status==::relationship_topology::TopologyStatus::Inapplicable?b::PartitionState::inapplicable:b::PartitionState::unavailable;entry->reason=topology.reason;}
    else{likelihood_prepare();++likelihood_questions;bool cut=false;for(const auto& node:topology.nodes)if(node.typed_id>0)cut|=likelihood_ancestry_cut_view->at(node.typed_id);likelihood_questions_cut+=cut;try{entry->plan=[&]{return pap_internal::pedigree_likelihood::plan_model(topology,*likelihood_active,likelihood_ctx,likelihood_pairs,likelihood_pieces,tags.kind==3,!store.config.likelihood_no_pieces,raw_table,store.config.likelihood_max_touch,store.config.likelihood_factorized_one,store.config.likelihood_high_allele_programs,store.config.likelihood_limits,store.config.likelihood_local_family_pairs,store.config.likelihood_latent_brood_exclusion,store.config.likelihood_ancestral,
@@ -418,13 +446,13 @@ struct ScorerVisit:pap_internal::native_demand::LiveScorer {
    if(likelihood_optional.optional(key)!=optional_only)continue;
    if(!entry->ready){++out[entry->state==b::PartitionState::inapplicable?1:0];continue;}
    for(size_t l=0;l<entry->done.size();++l)if(entry->done[l]){
-    ++out[2];if(key[0]==1&&key[4]>=28)++out[7];const double value=entry->values[l];
+    ++out[2];if(key[0]==1&&key[4]%reading_codes>=28)++out[7];const double value=entry->values[l];
     if(std::isnan(value)){++out[3];const auto& z=data[l];if(!pap_internal::pedigree_likelihood::program_for(entry->plan,z.G,z.k).ready)++out[4];}
     else if(value==-INFINITY)++out[5];else if(std::isfinite(value))++out[6];
    }
   }return out;
  }
- std::unique_ptr<pap_internal::joint_identity::Context> identity_context_;
+ std::map<mc::Visit::Arrangement,std::unique_ptr<pap_internal::joint_identity::Context>> identity_union_contexts;
  std::map<std::array<int,2>,double> identity_values;
  std::map<std::array<int,2>,std::array<double,2>> identity_partitions;
  std::map<std::array<int,2>,std::unique_ptr<pap_internal::joint_identity::Context>> identity_contexts;
@@ -436,7 +464,7 @@ struct ScorerVisit:pap_internal::native_demand::LiveScorer {
     ++identity_facts_builds;return {};
   }
   if(!identity_visit_facts){++identity_facts_builds;
-    identity_visit_facts=std::make_shared<const pap_internal::joint_identity::VisitFacts>(*visit,identity_suite(),store.config.likelihood_ancestral,focal_role_cavity());
+    identity_visit_facts=std::make_shared<const pap_internal::joint_identity::VisitFacts>(*visit,identity_suite(),store.config.likelihood_ancestral);
   }
   return identity_visit_facts;
  }
@@ -456,17 +484,16 @@ struct ScorerVisit:pap_internal::native_demand::LiveScorer {
   catch(...){support_scoring=previous;throw;}
  }
  std::optional<std::vector<int>> selected_identity_roots;int identity_roots_before=-1;
- bool focal_role_cavity()const{return !input.containsElementNamed("likelihood_focal_role_cavity")||as<bool>(input["likelihood_focal_role_cavity"]);}
  pap_internal::joint_identity::Context& identity_context(int dam=-1,int sire=-1){
   if(configuration_identity()&&dam>=0&&sire>=0){
    auto& context=identity_contexts[{{dam,sire}}];
    if(!context){std::vector<int> endpoints;if(dam)endpoints.push_back(dam);if(sire)endpoints.push_back(sire);
-    context=std::make_unique<pap_internal::joint_identity::Context>(*visit,identity_suite(),true,&endpoints,store.config.likelihood_ancestral_reference,focal_role_cavity(),identity_facts());}
+    context=std::make_unique<pap_internal::joint_identity::Context>(*visit,visit->arrangement(dam,sire),identity_suite(),true,&endpoints,store.config.likelihood_ancestral_reference,identity_facts());}
    return *context;
   }
-  if(!identity_context_){
-   identity_context_=std::make_unique<pap_internal::joint_identity::Context>(*visit,identity_suite(),store.config.likelihood_ancestral,selected_identity_roots?&*selected_identity_roots:nullptr,store.config.likelihood_ancestral_reference,focal_role_cavity(),identity_facts());
-  }return *identity_context_;
+  auto arranged=visit->arrangement(std::max(dam,0),std::max(sire,0));auto& context=identity_union_contexts[arranged];
+  if(!context)context=std::make_unique<pap_internal::joint_identity::Context>(*visit,arranged,identity_suite(),store.config.likelihood_ancestral,selected_identity_roots?&*selected_identity_roots:nullptr,store.config.likelihood_ancestral_reference,identity_facts());
+  return *context;
  }
  pap_internal::hypothesis_suite::Suite identity_suite()const{
   using namespace pap_internal::hypothesis_suite;
@@ -490,7 +517,7 @@ struct ScorerVisit:pap_internal::native_demand::LiveScorer {
     return {{identity_roots_before,int(identity_context().roots.size())}};
   if(!identity_values.empty())throw std::logic_error("identity roots changed after numerical evaluation");
   if(identity_roots_before<0)identity_roots_before=int(identity_context().roots.size());
-  identity_context_.reset();selected_identity_roots=std::move(ordered);
+  identity_union_contexts.clear();selected_identity_roots=std::move(ordered);
   return {{identity_roots_before,int(identity_context().roots.size())}};
  }
  bool cached_joint_identity(int dam,int sire,double& value)override {
@@ -681,10 +708,13 @@ struct LiveCoordinator:pap_internal::native_demand::LiveScorer {
 
  bool accepted_move(int focal,int,int,int nd,int ns,const std::vector<int>&,const std::vector<int>&,int revision)override{
   close_visit();if(session)session->store.shared_revision=revision;
-  if(auto* cache=pap_internal::relative_life::current)
-   if(focal>0&&size_t(focal)<=cache->source_parents.size())cache->source_parents[focal-1]={{nd,ns}};
-  if(auto* cache=::relationship_topology::TopologyTemplateCache::active)cache->invalidate(focal);
+  columns_changed(focal,nd,ns);
   return false;
+ }
+ void columns_changed(int child,int dam,int sire)override{
+  if(auto* cache=pap_internal::relative_life::current)
+   if(child>0&&size_t(child)<=cache->source_parents.size())cache->source_parents[child-1]={{dam,sire}};
+  if(auto* cache=::relationship_topology::TopologyTemplateCache::active)cache->invalidate(child);
  }
 
 
@@ -726,14 +756,16 @@ struct LiveCoordinator:pap_internal::native_demand::LiveScorer {
   if(auto at=native_catalogs.find(key);at!=native_catalogs.end()){++catalog_hits;return at->second;}
   ++catalog_builds;auto& owner=*current;
   pap_internal::topology_life_reuse::Scope life_scope(owner.store.topology_reuse?&owner.store.life_certificates:nullptr);
-  auto& visit=*owner.visit;auto& context=owner.contexts[{{tags.candidate,tags.side,opposite}}];
-  if(!context)context=std::make_unique<pap_internal::candidate_catalog::Visit::Context>(visit,tags.candidate,tags.side,opposite);
+  auto& visit=*owner.visit;const int reading_codes=ScorerVisit::reading_codes;
+  const auto* context=&owner.relationship_context(tags.candidate,tags.side,opposite,0);
   auto out=std::make_shared<b::Boundary>();out->native_support=true;
   for(const auto& node:context->input.nodes)if(node.observed&&node.typed_id>0)out->evidence_ids.push_back(node.typed_id);
   std::sort(out->evidence_ids.begin(),out->evidence_ids.end());
-  auto metadata=[&](int code){
-   auto at=context->built.find(code);if(at==context->built.end()){at=context->built.emplace(code,visit.build(context->input,code,context->source.get())).first;visit.source_copies+=bool(context->source);}
-   b::Model m;m.topology=at->second;m.supported=m.topology.ready();m.reason=m.topology.reason;return m;
+  auto metadata=[&](int coded){
+   const int code=coded%reading_codes;auto& context=owner.relationship_context(tags.candidate,tags.side,opposite,coded/reading_codes);
+   auto at=context.built.find(code);if(at==context.built.end()){at=context.built.emplace(code,visit.build(context.input,code,context.source.get())).first;visit.source_copies+=bool(context.source);}
+   b::Model m;m.topology=at->second;m.supported=m.topology.ready();m.reason=m.topology.reason;
+   if(coded!=code){m.topology.model_order=coded;m.topology.name+="|other_role";}return m;
   };
   for(int code=0;code<25;++code)out->models.push_back(metadata(code));
   if(full){auto extra=std::make_shared<b::FullBoundary>();extra->compiled.native_support=true;extra->compiled.evidence_ids=out->evidence_ids;
@@ -751,6 +783,14 @@ struct LiveCoordinator:pap_internal::native_demand::LiveScorer {
     for(int code:{25,26})append(code,pap_internal::candidate_catalog::reverse_po_definition(),true,unsigned(code-25));
    for(const auto& [code,v]:visit.variants)if(pap_internal::hypothesis_suite::contains(hypothesis_suite,code))
     append(code,visit.full.at(v.definition),v.reverse,v.bits);
+   // Rivals of an open role group, read in its other arrangement.
+   const auto& others=owner.other_readings(tags.candidate,tags.side,opposite);
+   for(std::size_t r=0;r<others.size();++r)for(int code:others[r].codes){
+    const int coded=int(r+1)*reading_codes+code;
+    if(code==25||code==26)append(coded,pap_internal::candidate_catalog::reverse_po_definition(),true,unsigned(code-25));
+    else if(code>=28){const auto& v=visit.variants.at(code);append(coded,visit.full.at(v.definition),v.reverse,v.bits);}
+    else{const auto& m=visit.simple.at(code);append(coded,{m.relationship},!m.focal_is_descendant,0U);}
+   }
    out->full_boundary=std::move(extra);
   }
   auto result=native_catalogs.emplace(key,std::move(out)).first->second;
@@ -764,7 +804,7 @@ struct LiveCoordinator:pap_internal::native_demand::LiveScorer {
 
   ensure_current();++raw_catalog_builds;auto& owner=*current;
   pap_internal::topology_life_reuse::Scope life_scope(owner.store.topology_reuse?&owner.store.life_certificates:nullptr);
-  auto& visit=*owner.visit;if(!owner.raw)owner.raw=std::make_unique<pap_internal::candidate_catalog::Visit::Raw>(visit);
+  auto& visit=*owner.visit;
   auto out=std::make_shared<pap_internal::predictive_likelihood::RawBoundary>();out->compiled.native_support=true;
   // Engine mapping metadata only. All evidence remains in pedigree likelihood's actual raw
   // boundary and its original numerator/denominator, consumed by score().
@@ -773,7 +813,7 @@ struct LiveCoordinator:pap_internal::native_demand::LiveScorer {
   for(size_t i=0;i<proposals.size();++i){auto proposal=proposals[i];
    pap_internal::predictive_likelihood::Request r;r.dam=proposal[0]-1;r.sire=proposal[1]-1;
    if(!needed.at(i)){r.reason="Not requested: independent pair gate proves ineligibility; no raw score dependency";out->requests.push_back(std::move(r));continue;}
-   const auto& pair=visit.raw_pair(*owner.raw,proposal[0],proposal[1]);const auto& n=pair.numerator;const auto& d=pair.denominator;
+   const auto& pair=visit.raw_pair(owner.raw_context(proposal[0],proposal[1]),proposal[0],proposal[1]);const auto& n=pair.numerator;const auto& d=pair.denominator;
    r.build_status=n.ready()&&d.ready()?pap_internal::predictive_likelihood::Request::BuildStatus::ready:
     n.status==::relationship_topology::TopologyStatus::Inapplicable||d.status==::relationship_topology::TopologyStatus::Inapplicable?pap_internal::predictive_likelihood::Request::BuildStatus::hard_invalid : pap_internal::predictive_likelihood::Request::BuildStatus::unavailable;
    r.reason=!n.ready()?n.reason:d.reason;

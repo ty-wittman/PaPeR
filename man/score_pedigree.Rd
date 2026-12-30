@@ -7,7 +7,8 @@
 score_pedigree(inferred, truth, typed_ids = NULL)
 }
 \arguments{
-\item{inferred}{data.frame(id, dam, sire) from \code{assign_parents}.}
+\item{inferred}{data.frame(id, dam, sire) from \code{assign_parents},
+with its columns for parents of unknown sex if it has them.}
 
 \item{truth}{data.frame(id, dam, sire) ground truth.}
 
@@ -16,11 +17,18 @@ true parents that are not genotyped count as no parent, so assigning a
 parent on such a side is a false assignment.}
 }
 \value{
-list with per-parent (dam, sire) counts: assigned, correct, wrong,
-  missed, precision, recall, and true-null assignment accuracy.
+list with \code{dam} and \code{sire}, the per-column counts: assigned,
+  correct, wrong, missed, precision, recall, and true-null assignment
+  accuracy; \code{parents}, the same counts of whether each individual named
+  is a parent of that child, whichever column it is in; and \code{roles}, of
+  the parents named correctly, how many are in the right role, in the wrong
+  role, or open. An individual named in more than one column for a child
+  counts once in \code{parents} and once in \code{roles}.
 }
 \description{
-Score an inferred parentage pedigree against the truth
+Who the parents are and which one is the mother are scored apart. An
+assigned parent of unknown sex counts among the \code{parents}, and neither
+as the \code{dam} nor as the \code{sire}.
 }
 \details{
 Parents coded \code{NA}, \code{""} or \code{"0"} count as no

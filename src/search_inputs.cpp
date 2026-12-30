@@ -58,6 +58,12 @@ SearchInputs::SearchInputs(const List& inputs, int n_) : config(pap_internal::na
     sire_quick.assign(s_quick.begin(), s_quick.end());
     id_order_rank.assign(rank.begin(), rank.end());
     sex.assign(sex_in.begin(), sex_in.end());
+    if (inputs.containsElementNamed("supplied_roles")) {
+      const LogicalVector stated = inputs["supplied_roles"];
+      if (stated.size() != n) engine_stop("supplied_roles must name every individual");
+      supplied_roles.assign(static_cast<std::size_t>(n + 1), 0);
+      for (int id = 1; id <= n; ++id) supplied_roles[id] = stated[id - 1] == TRUE;
+    }
     birth_lo.assign(lo.begin(), lo.end());
     birth_hi.assign(hi.begin(), hi.end());
     year_last.assign(last.begin(), last.end());

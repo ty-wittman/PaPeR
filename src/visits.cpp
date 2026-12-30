@@ -42,6 +42,7 @@ List run_visits(
         state.graph_revision != graph_before ||
         graph_after != graph_before + 1)
       engine_stop("whole-pass replay prefix does not match the current graph state");
+    state.ask(child);
     if (state.proposal_reason(child, new_dam, new_sire) != 0)
       engine_stop("whole-pass replay prefix contains an infeasible parent patch");
     state.apply_move(child, new_dam, new_sire);
@@ -49,6 +50,19 @@ List run_visits(
       engine_stop("whole-pass replay prefix graph revision did not advance exactly once");
   }
 
+  if (compiled.role_records.size() != static_cast<std::size_t>(input.n + 1)) {
+    compiled.role_records.assign(static_cast<std::size_t>(input.n + 1), {});
+    // Two parents given in the starting pedigree rest on the roles it gives.
+    for (int child = 1; child <= input.n; ++child)
+      if (state.roles.any() && state.pass.dam[child] > 0 && state.pass.sire[child] > 0) {
+        state.ask(child);
+        if (state.ages_differ_by_sex()) state.prepare_visit_ages(child);
+        auto& record = compiled.role_records[static_cast<std::size_t>(child)];
+        record.revision = state.graph_revision;
+        record.read = state.roles_read(child, state.pass.dam[child], state.pass.sire[child]);
+      }
+    state.settle();
+  }
   VisitScorer worker_team(compiled, state, input);
   LocusContext& worker = worker_team.primary();
   std::vector<std::unique_ptr<LocusWorkspace>>& workspaces =
@@ -87,6 +101,8 @@ List run_visits(
       input.recheck_focals.clear();if(input.recheck_only)input.recheck_focals.push_back(child);
     }
     if (!input.is_recheck_focal(child)) continue;
+    state.ask(child);
+    pap_internal::role_groups::Scope role_scope(state.roles.any() ? &state.roles : nullptr);
     state.prepare_visit_ages(child);
     input.birth_lo=state.visit_age_bounds.lo;input.birth_hi=state.visit_age_bounds.hi;
     pap_internal::typed_age::Scope age_scope(&state.visit_age_bounds);
@@ -105,6 +121,8 @@ List run_visits(
     // outside the window is chosen again with every row answered.
     bool window_widened = false;
     std::set<std::pair<int,int>> completed_identity_competitors;
+    // Parents that would be possible if no role were settled, and why they are not.
+    std::map<std::pair<int, int>, int> barred_by_roles;
     pap_internal::pair_rescue::CompletionScope completion_scope(completed_identity_competitors);
     int identity_completion_round=0;
     input.gate_window_ln = input.gate_window_base;
@@ -183,8 +201,24 @@ List run_visits(
     const std::size_t possible = static_cast<std::size_t>(1 + dam_count +
       sire_count) + static_cast<std::size_t>(dam_count) * sire_count;
     configurations.reserve(possible);
+    // A set of parents is one hypothesis whichever of them is the mother. An
+    // unsexed candidate is listed for both roles, so its sets come up twice.
+    const bool roles_open = state.roles.any();
+    const auto either_role = [&](int dam, int sire) {
+      return roles_open && (state.roles.unsexed(dam) || state.roles.unsexed(sire));
+    };
+    const auto set_of = [&](int dam, int sire) {
+      return either_role(dam, sire) && sire < dam ? std::make_pair(sire, dam) : std::make_pair(dam, sire);
+    };
+    std::set<std::pair<int, int>> asked_sets;
+    const auto asked_before = [&](int dam, int sire) {
+      return either_role(dam, sire) && asked_sets.count(set_of(dam, sire));
+    };
     auto add_configuration = [&](int dam, int sire) {
-
+      if (either_role(dam, sire)) asked_sets.insert(set_of(dam, sire));
+      const SearchState::Placement placed = state.place(child, dam, sire);
+      dam = placed.dam; sire = placed.sire;
+      if (placed.by_roles) barred_by_roles.insert({std::minmax(dam, sire), placed.reason});
       ConfigurationScore configuration;
       configuration.dam = dam;
       configuration.sire = sire;
@@ -196,7 +230,7 @@ List run_visits(
 
       const auto proposal_started = input.bounded_kernel_profile ?
         std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point();
-      const int proposal_reason = state.proposal_reason(child, dam, sire);
+      const int proposal_reason = placed.reason;
 
       configuration.hard_feasible = proposal_reason == 0;
       if (!configuration.hard_feasible) {
@@ -227,7 +261,7 @@ List run_visits(
     std::vector<unsigned char> dam_screened(static_cast<std::size_t>(dam_count), 0U),
       sire_screened(static_cast<std::size_t>(sire_count), 0U);
     if (input.duo_lr_margin_ln > 0.0 && (!input.duo_lr_margin_recheck_only || input.recheck_only)) {
-      auto screen = [&](int begin, int end, const std::vector<int>& ids, int current, bool dam_side,
+      auto screen = [&](int begin, int end, const std::vector<int>& ids, bool dam_side,
                         std::vector<unsigned char>& out) {
         std::vector<double> lr(static_cast<std::size_t>(end - begin));
         double best = R_NegInf;
@@ -236,16 +270,17 @@ List run_visits(
           best = std::max(best, lr[i - begin]);
         }
         for (int i = begin; i < end; ++i)
-          out[i - begin] = ids[i] != current && lr[i - begin] < best - input.duo_lr_margin_ln;
+          out[i - begin] = ids[i] != starting_dam && ids[i] != starting_sire && lr[i - begin] < best - input.duo_lr_margin_ln;
       };
-      screen(dam_begin, dam_end, input.dam_ids, starting_dam, true, dam_screened);
-      screen(sire_begin, sire_end, input.sire_ids, starting_sire, false, sire_screened);
+      screen(dam_begin, dam_end, input.dam_ids, true, dam_screened);
+      screen(sire_begin, sire_end, input.sire_ids, false, sire_screened);
     }
     add_configuration(0, 0);
     for (int i = dam_begin; i < dam_end; ++i)
       if (!dam_screened[i - dam_begin]) add_configuration(input.dam_ids[i], 0);
     for (int i = sire_begin; i < sire_end; ++i)
-      if (!sire_screened[i - sire_begin]) add_configuration(0, input.sire_ids[i]);
+      if (!sire_screened[i - sire_begin] && !asked_before(0, input.sire_ids[i]))
+        add_configuration(0, input.sire_ids[i]);
     const bool pair_rescue_active=input.pair_rescue_enabled||input.pair_rescue_shadow;
     pap_internal::pair_rescue::Visit pair_gate;
     pair_gate.round=input.progress_parentage_round;pair_gate.focal=child;
@@ -259,16 +294,24 @@ List run_visits(
       pair_gate.configurations_before=int(configurations.size());
       pair_dam_index.assign(input.n+1,-1);pair_sire_index.assign(input.n+1,-1);
       auto* live=pap_internal::native_demand::live;
+      // An unsexed candidate keeps its place in each list that names it.
+      const auto listed=[&](int id,int side){
+        const auto& ids=side==1?input.dam_ids:input.sire_ids;const auto& screened=side==1?dam_screened:sire_screened;
+        const int begin=side==1?dam_begin:sire_begin,end=side==1?dam_end:sire_end;
+        const auto at=std::find(ids.begin()+begin,ids.begin()+end,id);
+        return at!=ids.begin()+end&&!screened[std::size_t(at-ids.begin()-begin)];};
       for(const auto& row:configurations)if(row.nparents==1){
         const int side=row.dam?1:2,id=row.dam?row.dam:row.sire;
         pap_internal::pair_rescue::Candidate c;c.id=id;
         c.feasible=row.hard_feasible&&row.status==0;
-        c.incumbent=id==(side==1?starting_dam:starting_sire);
+        c.incumbent=id==starting_dam||id==starting_sire;
         if(c.feasible){c.score=live->single_candidate(id,side,input.Tassign_ln-input.pair_rescue_margin_ln,input.pair_rescue_shadow,input.pair_rescue_support_only);++pair_gate.singles;
           pair_gate.support_shortcuts+=c.score.relationship_skipped&&c.score.support_rejected;
           pair_gate.cache_hits+=c.score.cached;pair_gate.unknown+=pap_internal::pair_rescue::unknown(c.score);}
-        auto& list=side==1?pair_dams:pair_sires;
-        (side==1?pair_dam_index:pair_sire_index)[id]=int(list.size());list.push_back(c);
+        for(int role:{1,2})if(state.roles.unsexed(id)?listed(id,role):role==side){
+          auto& list=role==1?pair_dams:pair_sires;
+          (role==1?pair_dam_index:pair_sire_index)[id]=int(list.size());list.push_back(c);
+        }
       }
       pap_internal::pair_rescue::select(pair_dams,input.Tassign_ln,input.pair_rescue_margin_ln,input.pair_rescue_top_k);
       pap_internal::pair_rescue::select(pair_sires,input.Tassign_ln,input.pair_rescue_margin_ln,input.pair_rescue_top_k);
@@ -282,8 +325,9 @@ List run_visits(
       if(input.pair_rescue_enabled&&input.pair_rescue_support_only&&input.config->likelihood_ancestral){
         configurations.erase(std::remove_if(configurations.begin(),configurations.end(),[&](const auto& row){
           if(row.nparents!=1)return false;
-          const auto& c=row.dam?pair_dams.at(pair_dam_index[row.dam]):pair_sires.at(pair_sire_index[row.sire]);
-          return !c.retained&&!completed_identity_competitors.count({row.dam,row.sire});
+          const int id=row.dam?row.dam:row.sire,as_dam=pair_dam_index[id],as_sire=pair_sire_index[id];
+          return !(as_dam>=0&&pair_dams[as_dam].retained)&&!(as_sire>=0&&pair_sires[as_sire].retained)&&
+            !completed_identity_competitors.count(set_of(row.dam,row.sire));
         }),configurations.end());
       }
       pair_gate.seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-started).count();
@@ -292,13 +336,14 @@ List run_visits(
       for (int j = sire_begin; j < sire_end; ++j)
         if (input.dam_ids[i] != input.sire_ids[j] && !dam_screened[i - dam_begin] && !sire_screened[j - sire_begin]) {
           const int dam=input.dam_ids[i],sire=input.sire_ids[j];
+          if(asked_before(dam,sire))continue;
           bool candidate_keep=true;
-          const bool current_pair=dam==starting_dam&&sire==starting_sire;
+          const bool current_pair=set_of(dam,sire)==set_of(starting_dam,starting_sire);
           if(pair_rescue_active){
             ++pair_gate.pairs;
             const auto& d=pair_dams.at(pair_dam_index[dam]);const auto& s=pair_sires.at(pair_sire_index[sire]);
             candidate_keep=pap_internal::pair_rescue::pair(d,s,current_pair)||
-              completed_identity_competitors.count({dam,sire});
+              completed_identity_competitors.count(set_of(dam,sire));
             if(!candidate_keep){if(!d.passing&&!s.passing)++pair_gate.failed_both;else ++pair_gate.rank_pruned;}
             if(input.pair_rescue_enabled&&!candidate_keep)continue;
           }
@@ -308,7 +353,7 @@ List run_visits(
             // Structural eligibility precedes even the cheap trio likelihood.
             const double trio_score=row.hard_feasible&&row.trio_me_pass?
               trio_llr_ln(compiled,child,dam,sire):NA_REAL;
-            const bool trio_keep=current_pair||(!input.completion_rank_only&&completed_identity_competitors.count({dam,sire}))||!row.hard_feasible||
+            const bool trio_keep=current_pair||(!input.completion_rank_only&&completed_identity_competitors.count(set_of(dam,sire)))||!row.hard_feasible||
               (row.trio_me_pass&&(std::isnan(trio_score)||trio_score>=input.pair_rescue_trio_ln));
             if(input.pair_rescue_diagnostics)compiled.pair_rescue_pairs.push_back(
               {pair_gate.round,child,graph_before,int(input.recheck_only),dam,sire,current_pair,
@@ -355,7 +400,7 @@ List run_visits(
       for (std::size_t index = 0; index < configurations.size(); ++index) {
         auto& row = configurations[index];
         if (row.nparents != 2 || !row.hard_feasible || !row.trio_me_pass) continue;
-        if (row.dam == starting_dam && row.sire == starting_sire) continue;
+        if (same_parents(row, starting_dam, starting_sire)) continue;
         if (pair_lr[index] < best_pair_lr - input.trio_lr_margin_ln) { row.trio_me_pass = false;  }
       }
     }
@@ -602,7 +647,8 @@ List run_visits(
 
     auto find_configuration = [&](int dam, int sire) {
       for (std::size_t i = 0; i < configurations.size(); ++i)
-        if (configurations[i].dam == dam && configurations[i].sire == sire)
+        if ((configurations[i].dam == dam && configurations[i].sire == sire) ||
+            (either_role(dam, sire) && same_parents(configurations[i], dam, sire)))
           return static_cast<int>(i);
       return -1;
     };
@@ -643,7 +689,7 @@ List run_visits(
     const auto choose_started =
       (input.phase_timing || input.bounded_kernel_profile) ?
       std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point();
-    const int chosen_index = choose_configuration(
+    int chosen_index = choose_configuration(
       input, current_index, configurations, near_tie, rejection_reason);
     if (input.gate_window_ln > 0.0 && !window_widened) {
       bool eligible = false, deferred = false;
@@ -670,10 +716,13 @@ List run_visits(
       const auto& provisional=configurations[chosen_index];
       if(provisional.nparents>0){
         bool added=false;
-        const auto peers=pap_internal::pair_rescue::completions(
-          provisional.dam,provisional.sire,
-          std::span<const int>(input.dam_ids).subspan(dam_begin,dam_count),
-          std::span<const int>(input.sire_ids).subspan(sire_begin,sire_count));
+        const auto dams=std::span<const int>(input.dam_ids).subspan(dam_begin,dam_count);
+        const auto sires=std::span<const int>(input.sire_ids).subspan(sire_begin,sire_count);
+        auto peers=pap_internal::pair_rescue::completions(provisional.dam,provisional.sire,dams,sires);
+        if(either_role(provisional.dam,provisional.sire)){
+          const auto other=pap_internal::pair_rescue::completions(provisional.sire,provisional.dam,dams,sires);
+          peers.insert(peers.end(),other.begin(),other.end());
+        }
         for(const auto& peer:peers)if(find_configuration(peer.first,peer.second)<0){
           if(input.completion_rank_only){
             if(!peer.first||!peer.second)continue;
@@ -681,18 +730,57 @@ List run_visits(
             if(di<0||si<0||!pap_internal::pair_rescue::rank_omitted_pair(pair_dams[di],pair_sires[si]))continue;
             // The rank cap alone is relaxed. Preserve structural, Mendelian
             // and cheap trio screens before adding an expensive context.
-            if(state.proposal_reason(child,peer.first,peer.second)!=0)continue;
+            const SearchState::Placement placed=state.place(child,peer.first,peer.second);
+            if(placed.reason!=0&&!placed.by_roles)continue;
             if(count_trio_me(compiled,child,peer.first,peer.second)>input.max_mendelian_errors)continue;
             const double trio_score=trio_llr_ln(compiled,child,peer.first,peer.second);
             if(!std::isnan(trio_score)&&trio_score<input.pair_rescue_trio_ln)continue;
+            if(placed.by_roles){barred_by_roles.insert({std::minmax(peer.first,peer.second),placed.reason});continue;}
           }
-          added|=completed_identity_competitors.insert(peer).second;
+          added|=completed_identity_competitors.insert(set_of(peer.first,peer.second)).second;
         }
         // Each retry admits at least one new finite candidate identity. The
         // graph, thresholds, kernels and cut contexts remain frozen. Unknown
         // comparisons retain the ordinary chooser's uncertainty semantics.
         if(added){++identity_completion_round;goto retry_frozen_focal_model;}
       }
+    }
+    if (roles_open && !input.private_frozen_decision_audit) {
+      auto& record = compiled.role_records.at(static_cast<std::size_t>(child));
+      // A parent refused alone was not tried in any pair either.
+      std::vector<int> newly_possible;
+      const auto was_refused = [&](int first, int second) {
+        return std::any_of(record.refused.begin(), record.refused.end(), [&](const auto& set) {
+          return (set.first == first && set.second == second) || (!set.first && set.second == first) ||
+            (!set.first && set.second == second);
+        });
+      };
+      for (std::size_t i = 0; i < configurations.size(); ++i) {
+        const auto [first, second] = std::minmax(configurations[i].dam, configurations[i].sire);
+        if (second > 0 && configurations[i].hard_feasible && was_refused(first, second))
+          newly_possible.push_back(static_cast<int>(i));
+      }
+      std::vector<pap_internal::role_groups::Record::Refused> refused;
+      for (const auto& [set, reason] : barred_by_roles) {
+        // Only a pair the genotypes allow would have been compared.
+        if (set.first > 0) {
+          if (count_trio_me(compiled, child, set.first, set.second) > input.max_mendelian_errors) continue;
+          const double trio = trio_llr_ln(compiled, child, set.first, set.second);
+          if (!std::isnan(trio) && trio < input.pair_rescue_trio_ln) continue;
+        }
+        refused.push_back({set.first, set.second, reason != 4});
+      }
+      std::vector<pap_internal::role_groups::Reconsidered> compared;
+      const int kept_index = reconsider_current_parents(
+        input, current_index, chosen_index, configurations, newly_possible, compared);
+      if (kept_index != chosen_index) { chosen_index = kept_index; rejection_reason = 0; }
+      for (auto& row : compared) {
+        row.round = input.progress_parentage_round; row.child = child;
+        compiled.role_reconsidered.push_back(row);
+      }
+      record.revision = graph_before;
+      record.refused = std::move(refused);
+      record.read = state.roles_read(child, configurations[chosen_index].dam, configurations[chosen_index].sire);
     }
     // The chooser has finished, and the graph has not moved. Probe extra
     // identities without replacing any scored row or repeating the chooser.
@@ -724,6 +812,8 @@ List run_visits(
       for(std::size_t index=0;index<configurations.size();++index){
         const auto& row=configurations[index];
         if(row.nparents!=2||!identity_competitor(row))continue;
+        // An open pair may have been proposed the other way round.
+        if(pair_dam_index[row.dam]<0||pair_sire_index[row.sire]<0)continue;
         const auto& d=pair_dams.at(pair_dam_index[row.dam]);
         const auto& s=pair_sires.at(pair_sire_index[row.sire]);
         const bool current=row.dam==starting_dam&&row.sire==starting_sire;
@@ -1002,7 +1092,11 @@ List run_visits(
 
       const DirtyRegion dirty = state.apply_move(
         child, selected.dam, selected.sire);
-      if(pap_internal::native_demand::live)pap_internal::native_demand::live->accepted_move(child,starting_dam,starting_sire,selected.dam,selected.sire,state.pass.dam,state.pass.sire,state.graph_revision);
+      if(pap_internal::native_demand::live){
+        pap_internal::native_demand::live->accepted_move(child,starting_dam,starting_sire,selected.dam,selected.sire,state.pass.dam,state.pass.sire,state.graph_revision);
+        for(int node:dirty.changed_nodes)if(node!=child)
+          pap_internal::native_demand::live->columns_changed(node,state.pass.dam[node],state.pass.sire[node]);
+      }
       const PedigreeGraphSnapshot graph = state.graph_snapshot();
       {
         worker.synchronize_graph(graph, dirty);
@@ -1040,6 +1134,7 @@ List run_visits(
 
   const auto result_materialization_started = std::chrono::steady_clock::now();
 
+  state.settle();
   IntegerMatrix final_parents(input.n, 2);
   IntegerVector final_role(input.n);
   for (int node = 1; node <= input.n; ++node) {
@@ -1047,9 +1142,7 @@ List run_visits(
     final_parents(node - 1, 1) = state.pass.sire[node];
     // R records an inferred role only for unknown-sex individuals; known-sex
     // role consistency is validated but does not populate this vector.
-    final_role[node - 1] = is_na(input.sex[node - 1]) ?
-      (state.role_counts[node][0] > 0 ? 1 :
-       (state.role_counts[node][1] > 0 ? 2 : 0)) : 0;
+    final_role[node - 1] = is_na(input.sex[node - 1]) ? state.roles.column(node) : 0;
   }
   DataFrame accepted_moves = accepted_move_rows(moves);
   DataFrame focal_summary = focal_summary_rows(summaries);
@@ -1057,6 +1150,8 @@ List run_visits(
     _["schema_version"] = "simp-parentage-pass-v1",
     _["final_parents"] = final_parents,
     _["final_inferred_role"] = final_role,
+    _["role_reconsider"] = wrap(input.private_frozen_decision_audit ? std::vector<int>() :
+      state.roles_to_reconsider(compiled.role_records)),
     _["accepted_moves"] = accepted_moves,
     _["focal_summary"] = focal_summary,
     _["final_graph_revision"] = state.graph_revision,

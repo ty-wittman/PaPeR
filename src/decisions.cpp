@@ -98,9 +98,9 @@ void compute_diagnostics(
     configuration.support_comparison_available = (input.joint_identity_objective&&input.null_joint_identity&&configuration.nparents==0) ||
       incumbent_only || configuration.raw_comparison_available;
     const int dam_index = configuration.nparents == 2 ?
-      single_indices.dam_only(configuration.dam) : -1;
+      single_indices.single(configuration.dam) : -1;
     const int sire_index = configuration.nparents == 2 ?
-      single_indices.sire_only(configuration.sire) : -1;
+      single_indices.single(configuration.sire) : -1;
     const auto consume_support = [&](double support) {
       if (!comparable(support)) configuration.support_comparison_available = false;
       else if (support <= input.Tassign_ln) support_rejected = true;
@@ -209,19 +209,18 @@ void compute_diagnostics(
       current_index >= static_cast<int>(configurations.size()))
     engine_stop("whole-pass diagnostics received an invalid current configuration");
   const ConfigurationScore& current = configurations[current_index];
-  const auto retains_current_sides = [&](const ConfigurationScore& proposal) {
-    return (current.dam == 0 || proposal.dam == current.dam) &&
-      (current.sire == 0 || proposal.sire == current.sire);
+  const auto retains_current_parents = [&](const ConfigurationScore& proposal) {
+    return (current.dam == 0 || has_parent(proposal, current.dam)) &&
+      (current.sire == 0 || has_parent(proposal, current.sire));
   };
   const bool current_hard_invalid = !current.hard_valid;
   const bool current_relationship_rejected = current.independently_rejected;
   for (ConfigurationScore& configuration : configurations) {
-    const bool changed = configuration.dam != current.dam ||
-      configuration.sire != current.sire;
+    const bool changed = !same_parents(configuration, current.dam, current.sire);
     configuration.eligible_for_addition =
       configuration.assignment_confident && changed &&
       configuration.nparents == current.nparents + 1 &&
-      retains_current_sides(configuration);
+      retains_current_parents(configuration);
     configuration.eligible_for_replacement =
       configuration.assignment_confident && changed && current.nparents > 0 &&
       configuration.nparents == current.nparents;
@@ -304,6 +303,43 @@ int choose_configuration(
     rejection_reason = 0;
   }
   return chosen;
+}
+
+// Parents accepted while a rival set was impossible, because its two members
+// needed the same role, did not have to lead that set. Once it is possible they
+// must, by the margin a new assignment needs. A current parent that does not
+// lead an admissible new rival is withdrawn; one that no such rival contests
+// stays, as does one whose comparison has no value.
+int reconsider_current_parents(
+    const SearchInputs& input, int current_index, int chosen_index,
+    const std::vector<ConfigurationScore>& configurations,
+    const std::vector<int>& newly_possible,
+    std::vector<pap_internal::role_groups::Reconsidered>& compared) {
+  const ConfigurationScore& current = configurations[current_index];
+  if (current.nparents == 0) return chosen_index;
+  // Any other choice already leads every admissible row by the margin.
+  const bool changed = chosen_index != current_index;
+  int dam = current.dam, sire = current.sire;
+  for (int index : newly_possible) {
+    const ConfigurationScore& rival = configurations[index];
+    const bool keeps_dam = has_parent(rival, current.dam), keeps_sire = has_parent(rival, current.sire);
+    if (!identity_competitor(rival) || ((!current.dam || keeps_dam) && (!current.sire || keeps_sire))) continue;
+    pap_internal::role_groups::Reconsidered row;
+    row.dam = current.dam; row.sire = current.sire; row.rival_dam = rival.dam; row.rival_sire = rival.sire;
+    row.lead_ln = configuration_contrast(current, rival, true);
+    row.outcome = changed ? 2 : row.lead_ln <= input.identity_margin_ln;
+    if (row.outcome == 1) { if (!keeps_dam) dam = 0; if (!keeps_sire) sire = 0; }
+    compared.push_back(row);
+  }
+  if (changed) return chosen_index;
+  if (dam == current.dam && sire == current.sire) return current_index;
+  int null_index = current_index;
+  for (std::size_t i = 0; i < configurations.size(); ++i) {
+    if (configurations[i].nparents == 0) null_index = static_cast<int>(i);
+    if ((dam || sire) && same_parents(configurations[i], dam, sire) &&
+        configurations[i].eligible_for_retention) return static_cast<int>(i);
+  }
+  return null_index;
 }
 
 }

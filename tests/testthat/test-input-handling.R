@@ -58,12 +58,6 @@ test_that("an individual missing from LifeHistData is named despite extra column
   expect_error(assign_parents(x$g, lh, 0.005, 5e-4), paste("missing for:", rownames(x$g)[1L]))
 })
 
-test_that("a panel with no known sex warns", {
-  x <- small(); x$lh$Sex <- 3L
-  expect_warning(assign_parents(x$g, x$lh, 0.005, 5e-4, list(error_calibration = "none")),
-                 "known Sex")
-})
-
 test_that("pair and trio likelihoods reject bad indices plainly", {
   x <- small()
   for (bad in list(0L, 41L, 1.7))
@@ -140,7 +134,7 @@ test_that("numeric IDs are read in full", {
   inferred <- data.frame(id = c("100000", "100001"), dam = c(NA, "100000"), sire = NA)
   expect_no_warning(sc <- score_pedigree(inferred, truth, typed_ids = truth$id))
   expect_equal(unlist(sc$dam[c("correct", "wrong", "missed")]), c(correct = 1, wrong = 0, missed = 0))
-  expect_equal(.normalize_supplied_pedigree(truth, inferred$id)[, "dam"], c(`100000` = 0L, `100001` = 1L))
+  expect_equal(.normalize_supplied_pedigree(truth, inferred$id)$parents[, "dam"], c(`100000` = 0L, `100001` = 1L))
 })
 
 test_that("a single age bound must be unnamed", {
@@ -187,7 +181,7 @@ test_that("number and text IDs match in either column, whatever options(scipen) 
     lh <- data.frame(ID = c(100000, 7), Sex = 1:2, BirthYear = 2001:2002)
     for (id in c("100000", "1e+05")) {
       expect_identical(.normalize_life_history(lh, c("7", id))$BirthYear, 2002:2001)
-      expect_equal(unname(.normalize_supplied_pedigree(numeric, c("7", id))[, "dam"]), c(2L, 0L))
+      expect_equal(unname(.normalize_supplied_pedigree(numeric, c("7", id))$parents[, "dam"]), c(2L, 0L))
       expect_true(paste(id, "7") %in% .known_related_pairs(numeric, c("7", id)))
     }
   })
@@ -198,6 +192,10 @@ test_that("IDs that differ as text stay two individuals", {
   other <- ped; other$dam[3L] <- "100000"
   expect_equal(score_pedigree(ped, ped)$dam$correct, 1)
   expect_equal(score_pedigree(ped, other)$dam$wrong, 1)
+  # The unknown-sex columns are read alike.
+  open <- data.frame(id = c("1e+05", "7"), dam = NA, sire = NA, parent1_sex_unknown = c(NA, 100000))
+  true <- data.frame(id = c(100000, 7), dam = c(NA, "1e+05"), sire = NA)
+  expect_equal(score_pedigree(open, true)$roles$open, 1)
   # Beside both spellings a number is the one written in full.
   number <- data.frame(id = ped$id, dam = c(NA, NA, 100000), sire = NA)
   expect_equal(score_pedigree(number, other)$dam$correct, 1)

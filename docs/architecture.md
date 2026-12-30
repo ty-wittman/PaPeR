@@ -107,6 +107,7 @@ same scorer and kernels, with only the assigned parents as candidates.
 | `ageprior.R` | Parent age limits and admissible age intervals. |
 | `exclusion.R` | Opposite-homozygote and Mendelian-error thresholds. |
 | `candidate_pool.R`, `shortlist.R` | Discover compatible candidates and form the per-side lists. |
+| `parent_roles.R` | Parents of unrecorded sex: which role each has, what it rests on, and the columns that report it. |
 | `pedigree_state.R` | The authoritative parent slots, age state and graph updates. |
 | `inference_context.R` | Genotype tables and observations shared by a call. |
 | `relationship_catalog.R`, `relationships.R` | Relationship codes, orientations and question sets; pair and trio utilities. |
@@ -131,6 +132,7 @@ shared value types (scores, topologies, evidence views and log arithmetic).
 | Scorer | `scorer.*`, `candidate_catalog.h`, `hypothesis_suite.h`, `relationship_topology.h`, `relationship_catalog.h`, `joint_identity.h`, `candidate_identity.h`, `predictive_models.h`, `partition_totals.h`, `panel_rejection.h`, `support_rejection.h`, `joint_support.h`, `pair_rescue.h` | Build each relationship question as an explicit local pedigree, reduce marker scores to identity, support and rival comparisons, and certify rejections. Supports are evaluated first, so a configuration that fails support is never scored against rivals. |
 | Pedigree messages | `pedigree_forest.*`, `forest_messages.*` | Deterministic spanning forest and lazily updated sum-product genotype messages. |
 | Numerical core | `plan_compiler.*`, `plan_evaluator.*`, `lane_kernels.*`, `likelihood_core.cpp`, `locus_tables.*`, `locus_workspace.*`, `resource_*.h`, `program_*.h` | Compile each question into a variable-elimination program and evaluate it per locus with vectorized kernels, within explicit memory and work limits. |
+| Parent roles | `role_groups.h`, `parent_roles.cpp` | Groups of parents of unrecorded sex linked by shared children; which roles are settled, and by what. |
 | Screens and life history | `exclusion.cpp`, `genotype_checks.*`, `typed_age.*`, `relative_age_cache.h` | Opposite-homozygote and trio checks, and birth-year intervals propagated through assigned links. |
 
 ## Tests

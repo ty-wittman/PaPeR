@@ -368,8 +368,8 @@ void set_incumbent_policy(const SearchInputs& input,
   row.full_identity = input.incumbent_full_scoring &&
     input.relationship_mode == 1 && current.nparents > 0;
   row.joint_identity=input.joint_identity_objective;
-  row.incumbent_dam = row.full_identity && row.dam > 0 && row.dam == current.dam;
-  row.incumbent_sire = row.full_identity && row.sire > 0 && row.sire == current.sire;
+  row.incumbent_dam = row.full_identity && has_parent(current, row.dam);
+  row.incumbent_sire = row.full_identity && has_parent(current, row.sire);
 }
 
 SingleConfigurationIndices single_configuration_indices(
@@ -379,18 +379,15 @@ SingleConfigurationIndices single_configuration_indices(
     maximum_parent = std::max(maximum_parent,
       std::max(configuration.dam, configuration.sire));
   SingleConfigurationIndices out;
-  out.dam_only_by_parent.assign(static_cast<std::size_t>(maximum_parent + 1), -1);
-  out.sire_only_by_parent.assign(static_cast<std::size_t>(maximum_parent + 1), -1);
+  out.by_parent.assign(static_cast<std::size_t>(maximum_parent + 1), -1);
   for (std::size_t i = 0; i < configurations.size(); ++i) {
     const ConfigurationScore& configuration = configurations[i];
     if (configuration.nparents != 1) continue;
     const int parent = configuration.dam > 0 ? configuration.dam :
       configuration.sire;
-    std::vector<int>& index = configuration.dam > 0 ?
-      out.dam_only_by_parent : out.sire_only_by_parent;
-    if (index[static_cast<std::size_t>(parent)] >= 0)
+    if (out.by_parent[static_cast<std::size_t>(parent)] >= 0)
       engine_stop("whole-pass configuration set duplicated a single-parent row");
-    index[static_cast<std::size_t>(parent)] = static_cast<int>(i);
+    out.by_parent[static_cast<std::size_t>(parent)] = static_cast<int>(i);
   }
   return out;
 }
@@ -437,26 +434,10 @@ static bool edge_feasible(const SearchInputs& input, int child,
   const int parent_sex = input.sex[parent - 1];
   if (side == 1 && !is_na(parent_sex) && parent_sex == 2) return false;
   if (side == 2 && !is_na(parent_sex) && parent_sex == 1) return false;
-  const int child_lo = input.birth_lo[child - 1];
-  const int child_hi = input.birth_hi[child - 1];
-  const int parent_lo = input.birth_lo[parent - 1];
-  const int parent_hi = input.birth_hi[parent - 1];
-  const int last = input.year_last[parent - 1];
-  if (is_na(child_lo) || is_na(child_hi)) return true;
-  if (is_na(parent_lo) || is_na(parent_hi))
-    return is_na(last) || child_lo <= last;
-  long long effective_child_hi = child_hi;
-  if (!is_na(last)) effective_child_hi = std::min<long long>(
-    effective_child_hi, last);
-  if (effective_child_hi < child_lo) return false;
-  const double min_age = input.min_age[side - 1];
-  const double max_age = input.max_age[side - 1];
-  const long long minimum_difference =
-    static_cast<long long>(child_lo) - static_cast<long long>(parent_hi);
-  const long long maximum_difference =
-    effective_child_hi - static_cast<long long>(parent_lo);
-  return maximum_difference >= static_cast<long long>(std::ceil(min_age)) &&
-    minimum_difference <= static_cast<long long>(std::floor(max_age));
+  return pap_internal::role_groups::years_allow(
+    input.birth_lo[child - 1], input.birth_hi[child - 1], input.birth_lo[parent - 1],
+    input.birth_hi[parent - 1], input.year_last[parent - 1],
+    input.min_age[side - 1], input.max_age[side - 1]);
 }
 
 static PedigreeGraphSnapshot make_graph_snapshot(const VisitGraph& pass,
@@ -756,9 +737,10 @@ build_raw_common_boundary(EngineState&, const SearchState& state,
   proposals.reserve(configurations.size()); needed.reserve(configurations.size());
   for (const auto& c : configurations) {
     proposals.push_back({{c.dam, c.sire}});
-    needed.push_back(!state.input.lazy_independent_gates ||
+    // Refused parents are not valued, and may have no arrangement to be read in.
+    needed.push_back(c.hard_feasible && (!state.input.lazy_independent_gates ||
       state.input.configuration_diagnostics || state.input.configuration_locus_diagnostics ||
-      c.nparents != 2 || c.trio_me_pass);
+      c.nparents != 2 || c.trio_me_pass));
   }
   return live->raw_catalog(child, proposals, needed);
 }
@@ -1260,17 +1242,17 @@ void mark_raw_support_rejections(const SearchInputs& input,
       };
       if (configuration.nparents == 2) {
         if (!configuration.incumbent_dam)
-          configuration.raw_support_rejected = rejected(panel(singles.sire_only(configuration.sire)));
+          configuration.raw_support_rejected = rejected(panel(singles.single(configuration.sire)));
         if (!configuration.incumbent_sire)
           configuration.raw_support_rejected = configuration.raw_support_rejected ||
-            rejected(panel(singles.dam_only(configuration.dam)));
+            rejected(panel(singles.single(configuration.dam)));
       }
       continue;
     }
     configuration.raw_support_rejected = configuration.nparents == 1 ?
       proof::single(focal, null, configuration.dam > 0 ? 1 : 2, input.Tassign_ln).rejected :
-      proof::pair(focal, panel(singles.dam_only(configuration.dam)),
-        panel(singles.sire_only(configuration.sire)), null, input.Tassign_ln).rejected;
+      proof::pair(focal, panel(singles.single(configuration.dam)),
+        panel(singles.single(configuration.sire)), null, input.Tassign_ln).rejected;
   }
 }
 
@@ -1875,14 +1857,9 @@ auto LocusResult::reset(int locus, std::size_t configuration_count) -> void  {
       result = ConfigurationResult();
   }
 
-auto SingleConfigurationIndices::dam_only(int parent) const -> int  {
-    return parent > 0 && parent < static_cast<int>(dam_only_by_parent.size()) ?
-      dam_only_by_parent[static_cast<std::size_t>(parent)] : -1;
-  }
-
-auto SingleConfigurationIndices::sire_only(int parent) const -> int  {
-    return parent > 0 && parent < static_cast<int>(sire_only_by_parent.size()) ?
-      sire_only_by_parent[static_cast<std::size_t>(parent)] : -1;
+auto SingleConfigurationIndices::single(int parent) const -> int  {
+    return parent > 0 && parent < static_cast<int>(by_parent.size()) ?
+      by_parent[static_cast<std::size_t>(parent)] : -1;
   }
 
 RelationshipProvenanceDiagnostic::RelationshipProvenanceDiagnostic() {
@@ -1910,8 +1887,6 @@ SearchState::SearchState(EngineState& compiled, const SearchInputs& input_,
       : input(input_),
         pass(compiled, input_.focal_order.front(), input_.start_graph_revision,
              parents),
-        role_counts(static_cast<std::size_t>(input_.n + 1),
-                    std::array<int, 2>{{0, 0}}),
         publication_dirty_union(
           input_.adaptive_selective_publisher ?
             static_cast<std::size_t>(input_.n + 1) : 0,
@@ -1923,18 +1898,106 @@ SearchState::SearchState(EngineState& compiled, const SearchInputs& input_,
     for (int node : input_.initial_dirty_union_node_ids)
       publication_dirty_union[static_cast<std::size_t>(node)] = 1;
 
-    for (int child = 1; child <= input.n; ++child) {
-      if (pass.dam[child] > 0) ++role_counts[pass.dam[child]][0];
-      if (pass.sire[child] > 0) ++role_counts[pass.sire[child]][1];
-    }
-    std::vector<std::array<int,2>> links(input.n);
-    for(int v=0;v<input.n;++v)links[v]={{pass.dam[v+1]-1,pass.sire[v+1]-1}};
-    typed_ages=std::make_unique<pap_internal::typed_age::State>(
-      input.birth_lo,input.birth_hi,input.year_last,
-      std::array<double,2>{{input.min_age[0],input.min_age[1]}},
-      std::array<double,2>{{input.max_age[0],input.max_age[1]}},links);
+    namespace role = pap_internal::role_groups;
+    recorded_lo = input.birth_lo; recorded_hi = input.birth_hi;
+    std::vector<int> sex(1, 0);
+    for (int value : input.sex) sex.push_back(is_na(value) ? 0 : value);
+    role::RoleGroups::Possible possible;
+    if (ages_differ_by_sex()) possible = [this](int child, int parent, int side) {
+      return recorded_years_allow(child, parent, side);
+    };
+    roles = role::RoleGroups(std::move(sex), pass.dam, pass.sire, std::move(possible), input.supplied_roles);
+    rebuild_ages();
     visit_age_bounds=typed_ages->bounds();
     age_changed_revision.assign(input.n+1,-1);
+  }
+
+auto SearchState::recorded_years_allow(int child, int parent, int side) const -> bool  {
+    return pap_internal::role_groups::years_allow(recorded_lo[child - 1], recorded_hi[child - 1],
+      recorded_lo[parent - 1], recorded_hi[parent - 1], input.year_last[parent - 1],
+      input.min_age[side - 1], input.max_age[side - 1]);
+  }
+
+auto SearchState::ages_differ_by_sex() const -> bool  {
+    return input.min_age[0] != input.min_age[1] || input.max_age[0] != input.max_age[1];
+  }
+
+auto SearchState::roles_read(int child, int dam, int sire) const -> std::vector<pap_internal::role_groups::Record::Read>  {
+    const bool years = ages_differ_by_sex();
+    std::vector<pap_internal::role_groups::Record::Read> out;
+    std::vector<int> layer{dam, sire};
+    const auto add = [&](int v) {
+      if (!roles.unsexed(v) && !(years && !typed_ages->exact(v - 1))) return;
+      out.push_back({v, roles.known(v)});
+      if (years) { out.back().lo = visit_age_bounds.lo[v - 1]; out.back().hi = visit_age_bounds.hi[v - 1]; }
+    };
+    add(child);
+    for (int generation = 0; generation < 3; ++generation) {
+      std::vector<int> next;
+      for (int v : layer) if (v > 0) {
+        add(v);
+        next.push_back(pass.dam[v]); next.push_back(pass.sire[v]);
+      }
+      layer = std::move(next);
+    }
+    return out;
+  }
+
+auto SearchState::roles_to_reconsider(
+    const std::vector<pap_internal::role_groups::Record>& records) -> std::vector<int>  {
+    std::vector<int> out;
+    const bool years = ages_differ_by_sex();
+    for (int child = 1; child <= input.n; ++child) {
+      const auto& record = records.at(static_cast<std::size_t>(child));
+      if (parent_removed <= record.revision || pass.dam[child] <= 0 || pass.sire[child] <= 0) continue;
+      if (record.refused.empty() && std::none_of(record.read.begin(), record.read.end(),
+          [&](const auto& read) { return read.known || years; })) continue;
+      ask(child);
+      if (years) prepare_visit_ages(child);
+      if (std::any_of(record.read.begin(), record.read.end(), [&](const auto& read) {
+            return (read.known && !roles.known(read.id)) || (years &&
+              (visit_age_bounds.lo[read.id - 1] < read.lo || visit_age_bounds.hi[read.id - 1] > read.hi)); }) ||
+          std::any_of(record.refused.begin(), record.refused.end(), [&](const auto& set) {
+            return place(child, set.first, set.second).reason == 0; }))
+        out.push_back(child);
+    }
+    settle();
+    return out;
+  }
+
+auto SearchState::rebuild_ages() -> void  {
+    std::vector<std::array<int,2>> links(input.n);
+    std::vector<unsigned char> open;
+    for(int v=0;v<input.n;++v)links[v]={{pass.dam[v+1]-1,pass.sire[v+1]-1}};
+    if (roles.any() && roles.valid() && ages_differ_by_sex()) {
+      open.assign(static_cast<std::size_t>(input.n), 0);
+      // The asked child's links are still held here, though not in `roles`.
+      for (int v = 1; v <= input.n; ++v) {
+        const int dam = pass.dam[v], sire = pass.sire[v];
+        open[v - 1] = (roles.unsexed(dam) || roles.unsexed(sire)) && !roles.settles(v, dam, sire);
+      }
+    }
+    if (typed_ages && typed_ages->parents == links && typed_ages->open == open) return;
+    typed_ages=std::make_unique<pap_internal::typed_age::State>(
+      recorded_lo,recorded_hi,input.year_last,
+      std::array<double,2>{{input.min_age[0],input.min_age[1]}},
+      std::array<double,2>{{input.max_age[0],input.max_age[1]}},links,std::move(open));
+  }
+
+auto SearchState::ask(int child) -> void  {
+    if (!roles.any() || asked == child) return;
+    settle();
+    roles.remove(child);
+    asked = child;
+    // Which births may be read with either sex's limits follows the roles.
+    if (ages_differ_by_sex()) rebuild_ages();
+  }
+
+auto SearchState::settle() -> void  {
+    if (!asked) return;
+    roles.add(asked, pass.dam[asked], pass.sire[asked]);
+    asked = 0;
+    if (ages_differ_by_sex()) rebuild_ages();
   }
 
 auto SearchState::graph_snapshot() const -> PedigreeGraphSnapshot  {
@@ -1961,14 +2024,7 @@ auto SearchState::initial_graph_valid() const -> bool  {
       if (pass.sire[child] > 0 &&
           !edge_feasible(input, child, pass.sire[child], 2)) return false;
     }
-    for (int node = 1; node <= input.n; ++node) {
-      if (role_counts[node][0] > 0 && role_counts[node][1] > 0) return false;
-      const int sx = input.sex[node - 1];
-      if (!is_na(sx) && ((sx == 2 && role_counts[node][0] > 0) ||
-                               (sx == 1 && role_counts[node][1] > 0)))
-        return false;
-    }
-    return true;
+    return roles.valid();
   }
 
 auto SearchState::reaches_focal(int child, int proposed_dam, int proposed_sire,
@@ -1990,52 +2046,109 @@ auto SearchState::reaches_focal(int child, int proposed_dam, int proposed_sire,
     return false;
   }
 
-auto SearchState::proposal_reason(int child, int proposed_dam, int proposed_sire) const -> int  {
-    if (proposed_dam < 0 || proposed_dam > input.n ||
-        proposed_sire < 0 || proposed_sire > input.n) return 1;
-    if (proposed_dam > 0 && proposed_dam == proposed_sire) return 2;
-    if (proposed_dam == child || proposed_sire == child) return 3;
-    const int old_dam = pass.dam[child];
-    const int old_sire = pass.sire[child];
-    std::vector<int> affected;
-    for (int parent : {old_dam, old_sire, proposed_dam, proposed_sire})
-      if (parent > 0 && std::find(affected.begin(), affected.end(), parent) == affected.end())
-        affected.push_back(parent);
-    for (int node : affected) {
-      int dam_count = role_counts[node][0];
-      int sire_count = role_counts[node][1];
-      if (old_dam == node) --dam_count;
-      if (old_sire == node) --sire_count;
-      if (proposed_dam == node) ++dam_count;
-      if (proposed_sire == node) ++sire_count;
-      if (dam_count > 0 && sire_count > 0) return 4;
-      const int sx = input.sex[node - 1];
-      if (!is_na(sx) && ((sx == 2 && dam_count > 0) ||
-                               (sx == 1 && sire_count > 0))) return 4;
+// Every check except the parents' roles.
+auto SearchState::propose_ages(int child, int proposed_dam, int proposed_sire, bool either_role) const -> pap_internal::typed_age::Patch  {
+    // Limits that differ between the sexes follow the roles: as if none were
+    // settled, or with those that these parents would settle.
+    using Ages = pap_internal::typed_age::State;
+    Ages::Roles assumed;
+    std::vector<int> settled, exchanged;
+    const bool open = !either_role && !roles.settles(child, proposed_dam, proposed_sire);
+    if (roles.any() && ages_differ_by_sex()) {
+      if (!either_role) {
+        settled = roles.settled_by(child, proposed_dam, proposed_sire);
+        exchanged = roles.swaps(proposed_dam, proposed_sire).groups;
+        for (int group : settled) for (int parent : roles.members(group))
+          for (int v : roles.births(parent)) assumed.tighter.push_back(v - 1);
+      }
+      assumed.hold = [&](int v) {
+        if (v == child - 1) return open ? Ages::Hold::either : Ages::Hold::columns;
+        const int dam = pass.dam[v + 1], parent = roles.unsexed(dam) ? dam : pass.sire[v + 1], group = roles.group(parent);
+        const auto among = [&](const std::vector<int>& groups) { return std::find(groups.begin(), groups.end(), group) != groups.end(); };
+        if (!group) return Ages::Hold::columns;
+        if (among(settled)) return among(exchanged) ? Ages::Hold::exchanged : Ages::Hold::columns;
+        return either_role || !roles.known_group(group) ? Ages::Hold::either : Ages::Hold::columns;
+      };
     }
-    if (proposed_dam > 0 && proposed_dam != old_dam &&
-        !edge_feasible(input, child, proposed_dam, 1)) return 5;
-    if (proposed_sire > 0 && proposed_sire != old_sire &&
-        !edge_feasible(input, child, proposed_sire, 2)) return 5;
+    return typed_ages->propose(child-1,{{proposed_dam-1,proposed_sire-1}},assumed.hold?&assumed:nullptr);
+  }
+
+auto SearchState::other_reason(int child, int proposed_dam, int proposed_sire, bool either_role) const -> int  {
+    // `input` holds the years as the present links leave them.
+    const auto fits = [&](int parent, int side) {
+      return either_role ? recorded_years_allow(child, parent, side) : edge_feasible(input, child, parent, side);
+    };
+    if (proposed_dam > 0 && proposed_dam != pass.dam[child] && !fits(proposed_dam, 1)) return 5;
+    if (proposed_sire > 0 && proposed_sire != pass.sire[child] && !fits(proposed_sire, 2)) return 5;
     if (proposed_dam > 0 && reaches_focal(child, proposed_dam,
                                           proposed_sire, proposed_dam)) return 6;
     if (proposed_sire > 0 && reaches_focal(child, proposed_dam,
                                            proposed_sire, proposed_sire)) return 6;
     const auto started=std::chrono::steady_clock::now();++age_proposals;
-    auto ages=typed_ages->propose(child-1,{{proposed_dam-1,proposed_sire-1}});
+    auto ages=propose_ages(child,proposed_dam,proposed_sire,either_role);
     age_proposal_seconds+=std::chrono::duration<double>(std::chrono::steady_clock::now()-started).count();
     if(!ages.feasible){++age_rejections;return 5;}
     return 0;
+  }
+
+auto SearchState::proposal_reason(int child, int dam, int sire) const -> int  {
+    if (roles.any() && asked != child) engine_stop("a child's roles were read with its own links in place");
+    if (dam < 0 || dam > input.n || sire < 0 || sire > input.n) return 1;
+    if (dam > 0 && dam == sire) return 2;
+    if (dam == child || sire == child) return 3;
+    if (!roles.swaps(dam, sire).ready) return 4;
+    return other_reason(child, dam, sire);
+  }
+
+auto SearchState::only_roles_bar(int child, int dam, int sire) const -> bool  {
+    if (roles.recorded(dam) == 2 || roles.recorded(sire) == 1) return false;
+    if (ages_differ_by_sex()) return other_reason(child, dam, sire, true) == 0;
+    return !roles.swaps(dam, sire).ready && other_reason(child, dam, sire) == 0;
+  }
+
+auto SearchState::place(int child, int dam, int sire) const -> Placement  {
+    Placement given{dam, sire, proposal_reason(child, dam, sire)};
+    if (given.reason > 0 && given.reason < 4) return given;
+    if (given.reason && roles.any()) given.by_roles = only_roles_bar(child, dam, sire);
+    // Recorded sexes leave one arrangement.
+    if (!roles.unsexed(dam) && !roles.unsexed(sire)) return given;
+    Placement other{sire, dam, proposal_reason(child, sire, dam)};
+    const auto swapped = [&](const Placement& row) {
+      std::size_t members = 0;
+      for (int group : roles.swaps(row.dam, row.sire).groups) members += roles.members(group).size();
+      return members;
+    };
+    if (given.reason && other.reason) {
+      other.by_roles = only_roles_bar(child, sire, dam);
+      if (given.by_roles != other.by_roles) return given.by_roles ? given : other;
+      return given.reason == 4 && other.reason != 4 && !given.by_roles ? other : given;
+    }
+    if (given.reason || other.reason) return given.reason ? other : given;
+    const auto first = swapped(given), second = swapped(other);
+    if (first != second) return first < second ? given : other;
+    return other.dam == pass.dam[child] && other.sire == pass.sire[child] ? other : given;
   }
 
 auto SearchState::apply_move(int child, int new_dam, int new_sire) -> DirtyRegion  {
     const auto started = std::chrono::steady_clock::now();
     const int old_dam = pass.dam[child];
     const int old_sire = pass.sire[child];
-    const PedigreeGraphSnapshot before = graph_snapshot();
+    ask(child);
     DirtyRegion dirty;
     dirty.changed_nodes = {child};
     dirty.graph_revision_before = graph_revision;
+    const auto swaps = roles.swaps(new_dam, new_sire);
+    if (!swaps.ready) engine_stop("accepted move needs one individual to be both a mother and a father");
+    const bool ages_by_sex = ages_differ_by_sex();
+    const auto age_started=std::chrono::steady_clock::now();
+    auto age_patch=propose_ages(child,new_dam,new_sire);
+    if(!age_patch.feasible)engine_stop("accepted move has infeasible typed ages");
+    for (int group : swaps.groups) for (int swapped : roles.swap_group(group)) {
+      std::swap(pass.dam[swapped], pass.sire[swapped]);
+      if (!ages_by_sex) typed_ages->swap_columns(swapped - 1);
+      dirty.changed_nodes.push_back(swapped);
+    }
+    const PedigreeGraphSnapshot before = graph_snapshot();
     if (!publication_dirty_union.empty())
       dirty.publication_nodes = before.descendants(std::vector<int>{child});
     const std::vector<int> old_component = before.affected_component(
@@ -2043,15 +2156,6 @@ auto SearchState::apply_move(int child, int new_dam, int new_sire) -> DirtyRegio
     if (!publication_dirty_union.empty())
       for (int node : dirty.publication_nodes)
         publication_dirty_union[static_cast<std::size_t>(node)] = 1;
-    for (int parent : {old_dam, old_sire}) if (parent > 0) {
-      if (parent == old_dam) --role_counts[parent][0];
-      if (parent == old_sire) --role_counts[parent][1];
-    }
-    if (new_dam > 0) ++role_counts[new_dam][0];
-    if (new_sire > 0) ++role_counts[new_sire][1];
-    const auto age_started=std::chrono::steady_clock::now();
-    auto age_patch=typed_ages->propose(child-1,{{new_dam-1,new_sire-1}});
-    if(!age_patch.feasible)engine_stop("accepted move has infeasible typed ages");
     // A changed difference constraint can alter joint pair feasibility even
     // when every marginal interval is unchanged. Version the non-exact
     // component, not only the endpoints whose numeric bounds tightened.
@@ -2063,6 +2167,14 @@ auto SearchState::apply_move(int child, int new_dam, int new_sire) -> DirtyRegio
     ++graph_revision;
     pass.graph_revision = graph_revision;
     dirty.graph_revision_after = graph_revision;
+    const auto left = [&](int v) { return v > 0 && v != new_dam && v != new_sire; };
+    if (left(old_dam) || left(old_sire)) parent_removed = graph_revision;
+    settle();
+    // The limits a birth is held to depend on its parents' roles.
+    if (roles.any() && ages_by_sex) {
+      if (!typed_ages->feasible) engine_stop("accepted move has infeasible typed ages");
+      for (int v = 1; v <= input.n; ++v) if (!typed_ages->exact(v - 1)) age_changed_revision[v] = graph_revision;
+    }
     const PedigreeGraphSnapshot after = graph_snapshot();
     dirty.affected_nodes = union_nodes(
       old_component, after.affected_component(

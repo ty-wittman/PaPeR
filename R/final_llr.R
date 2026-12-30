@@ -7,13 +7,19 @@
 #' (the default) or full forest evidence, including descendants. Forest cuts
 #' approximate correlations outside the local question in loopy pedigrees.
 #'
-#' @param Pedigree data frame with \code{id}, \code{dam}, \code{sire}. All IDs
-#'   and assigned parents must be genotyped. Omitted genotyped rows are founders.
+#' @param Pedigree data frame with \code{id}, \code{dam}, \code{sire}, and
+#'   optionally \code{parent1_sex_unknown} and \code{parent2_sex_unknown} for
+#'   parents who may be either. All IDs and assigned parents must be genotyped.
+#'   Omitted genotyped rows are founders. A parent of unrecorded sex named as
+#'   \code{dam} or \code{sire} is taken to be the mother or father.
 #' @inheritParams assign_parents
 #' @return The supplied pedigree with base-10 \code{LLRdam}, \code{LLRsire},
-#'   \code{LLRpair} (the smaller side, only when both parents are assigned),
-#'   \code{OHdam}, \code{OHsire}, \code{MEpair}, and \code{DamLLRStatus},
-#'   \code{SireLLRStatus}, \code{PairLLRStatus}. Status is \code{"available"},
+#'   \code{LLRparent1}, \code{LLRparent2} (for the parents of unknown sex: the
+#'   lower of the values in the two roles), \code{LLRpair} (the smaller of the
+#'   two parents', only when both are assigned), \code{OHdam}, \code{OHsire},
+#'   \code{OHparent1}, \code{OHparent2}, \code{MEpair}, and
+#'   \code{DamLLRStatus}, \code{SireLLRStatus}, \code{Parent1LLRStatus},
+#'   \code{Parent2LLRStatus}, \code{PairLLRStatus}. Status is \code{"available"},
 #'   \code{"not_assigned"}, or \code{"unavailable"}. Unavailable calculations
 #'   and unassigned sides have \code{NA} LLRs. Row order and parent links are
 #'   preserved. Attributes \code{final_llr_evidence}, \code{final_llr_hypotheses}
@@ -56,16 +62,28 @@ calc_llr <- function(Pedigree, GenoM, LifeHistData, Dropout = NULL, Foreign = NU
   ctx <- .new_inference_context(G, tables, "full")
   state <- .initialize_parentage_state(
     ids, life_history = lh, min_age_parent = settings$MinAgeParent,
-    max_age_parent = settings$MaxAgeParent, pedigree = Pedigree, ctx = ctx)
+    max_age_parent = settings$MaxAgeParent, pedigree = Pedigree, ctx = ctx,
+    hold_stated_roles = TRUE)
   p <- state$parents
   out <- Pedigree
-  for (field in c("LLRdam", "LLRsire", "LLRpair")) out[[field]] <- rep(NA_real_, nrow(out))
-  for (field in c("OHdam", "OHsire", "MEpair")) out[[field]] <- rep(NA_integer_, nrow(out))
-  for (field in c("DamLLRStatus", "SireLLRStatus", "PairLLRStatus"))
-    out[[field]] <- rep("not_assigned", nrow(out))
+  for (field in setdiff(.open_parent_columns, names(out))) out[[field]] <- rep(NA_character_, nrow(out))
+  # Each place a parent can be named, and its LLR, OH count and status columns.
+  places <- data.frame(parent = c("dam", "sire", .open_parent_columns),
+    llr = c("LLRdam", "LLRsire", "LLRparent1", "LLRparent2"),
+    oh = c("OHdam", "OHsire", "OHparent1", "OHparent2"),
+    status = c("DamLLRStatus", "SireLLRStatus", "Parent1LLRStatus", "Parent2LLRStatus"),
+    stringsAsFactors = FALSE)
+  for (field in c(places$llr, "LLRpair")) out[[field]] <- rep(NA_real_, nrow(out))
+  for (field in c(places$oh, "MEpair")) out[[field]] <- rep(NA_integer_, nrow(out))
+  for (field in c(places$status, "PairLLRStatus")) out[[field]] <- rep("not_assigned", nrow(out))
   # Only supplied output rows need scores; other genotyped individuals still
   # contribute their observations through the fixed pedigree's messages.
   at <- match(.id_text(out$id, ids), ids)
+  # The place a stored parent was named in; the storage column is not a role.
+  named <- vapply(places$parent, function(column) match(.parent_names(out[[column]], ids), ids, nomatch = 0L),
+                  integer(nrow(out)))
+  dim(named) <- c(nrow(out), nrow(places))
+  place_of <- function(i, parent) which(named[i, ] == parent)[1L]
   focals <- at[rowSums(p[at, , drop = FALSE] > 0L) > 0L]
   availability <- NULL
   if (length(focals)) {
@@ -82,6 +100,7 @@ calc_llr <- function(Pedigree, GenoM, LifeHistData, Dropout = NULL, Foreign = NU
       .engine_controls(scoring, .next_registry_generation()),
       run_check_pedigree = FALSE, relationship_mode = "full")
     input <- setup$input
+    input$supplied_roles <- state$supplied_roles
     # Disable search screens and request complete side contrasts even for a
     # weak supplied assignment. Resource limits and biological admission stay.
     input$pair_rescue <- FALSE
@@ -116,11 +135,11 @@ calc_llr <- function(Pedigree, GenoM, LifeHistData, Dropout = NULL, Foreign = NU
         r <- d[d$focal == f & d$dam == p[f, 1L] & d$sire == p[f, 2L], , drop = FALSE]
         for (side in seq_len(2L)) {
           if (p[f, side] == 0L) next
-          label <- c("dam", "sire")[side]
-          status <- c("DamLLRStatus", "SireLLRStatus")[side]
-          value <- if (nrow(r) == 1L) r[[paste0("full_", label, "_relationship_ln")]] else NA_real_
-          out[[status]][i] <- if (is.na(value)) "unavailable" else "available"
-          out[[paste0("LLR", label)]][i] <- .llr_log10(value)
+          value <- if (nrow(r) == 1L)
+            r[[paste0("full_", c("dam", "sire")[side], "_relationship_ln")]] else NA_real_
+          place <- place_of(i, p[f, side])
+          out[[places$status[place]]][i] <- if (is.na(value)) "unavailable" else "available"
+          out[[places$llr[place]]][i] <- .llr_log10(value)
         }
       }
     }
@@ -128,11 +147,11 @@ calc_llr <- function(Pedigree, GenoM, LifeHistData, Dropout = NULL, Foreign = NU
   for (i in seq_len(nrow(out))) {
     f <- at[i]; d <- p[f, 1L]; s <- p[f, 2L]
     counts <- count_oh_me_trio_cpp(G, f - 1L, d - 1L, s - 1L)
-    if (d > 0L) out$OHdam[i] <- counts[["OHdam"]]
-    if (s > 0L) out$OHsire[i] <- counts[["OHsire"]]
+    if (d > 0L) out[[places$oh[place_of(i, d)]]][i] <- counts[["OHdam"]]
+    if (s > 0L) out[[places$oh[place_of(i, s)]]][i] <- counts[["OHsire"]]
     if (d > 0L && s > 0L) {
       out$MEpair[i] <- counts[["MEpair"]]
-      out$LLRpair[i] <- min(out$LLRdam[i], out$LLRsire[i])
+      out$LLRpair[i] <- min(out[[places$llr[place_of(i, d)]]][i], out[[places$llr[place_of(i, s)]]][i])
       out$PairLLRStatus[i] <- if (is.na(out$LLRpair[i])) "unavailable" else "available"
     }
   }

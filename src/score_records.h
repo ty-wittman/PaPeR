@@ -188,6 +188,13 @@ struct ConfigurationScore {
 };
 
 double decision_objective(const ConfigurationScore& row);
+// Who the parents are, whichever column each is stored in.
+inline bool has_parent(const ConfigurationScore& row, int id) {
+  return id > 0 && (row.dam == id || row.sire == id);
+}
+inline bool same_parents(const ConfigurationScore& row, int dam, int sire) {
+  return (row.dam == dam && row.sire == sire) || (row.dam == sire && row.sire == dam);
+}
 
 void set_incumbent_policy(const SearchInputs& input,
     const ConfigurationScore& current, ConfigurationScore& row);
@@ -255,12 +262,9 @@ struct LocusResult {
 };
 
 struct SingleConfigurationIndices {
-  std::vector<int> dam_only_by_parent;
-  std::vector<int> sire_only_by_parent;
+  std::vector<int> by_parent;   // the row naming only this parent, or -1
 
-  int dam_only(int parent) const;
-
-  int sire_only(int parent) const;
+  int single(int parent) const;
 };
 
 SingleConfigurationIndices single_configuration_indices(
@@ -467,7 +471,31 @@ struct SearchState {
 
   void prepare_visit_ages(int child);
   VisitGraph pass;
-  std::vector<std::array<int, 2>> role_counts;
+  // Who is a mother and who a father, worked out from the current links. While
+  // a child is asked (its `asked` child), its own links are left out.
+  pap_internal::role_groups::RoleGroups roles;
+  int asked = 0;
+  // The last revision at which a child lost a parent; -1 if none. Without that
+  // no role is freed, and no set of parents becomes possible.
+  int parent_removed = -1;
+  std::vector<int> recorded_lo, recorded_hi;   // birth years as given
+  void ask(int child);
+  void settle();
+  struct Placement { int dam = 0, sire = 0, reason = 0; bool by_roles = false; };
+  // The columns in which this set of parents can be stored, needing the fewest
+  // swapped role groups and otherwise as given; or why there are none, and
+  // whether it would be allowed if no role were settled.
+  Placement place(int child, int dam, int sire) const;
+  bool only_roles_bar(int child, int dam, int sire) const;
+  // The roles, and years as the roles leave them, that the questions about
+  // these parents of the asked child read.
+  std::vector<pap_internal::role_groups::Record::Read> roles_read(int child, int dam, int sire) const;
+  // Children with two parents whose last evaluation read a role that is no
+  // longer settled, or refused parents that the roles now allow.
+  std::vector<int> roles_to_reconsider(const std::vector<pap_internal::role_groups::Record>& records);
+  bool ages_differ_by_sex() const;
+  bool recorded_years_allow(int child, int parent, int side) const;
+  void rebuild_ages();
   std::vector<char> publication_dirty_union;
   int graph_revision = 0;
 
@@ -484,6 +512,11 @@ struct SearchState {
   int proposal_reason(int child, int proposed_dam, int proposed_sire) const;
 
   DirtyRegion apply_move(int child, int new_dam, int new_sire);
+ private:
+  // The reason this child cannot have these parents apart from their roles.
+  // `either_role`: as if every unrecorded sex, and what it does to years, were open.
+  int other_reason(int child, int dam, int sire, bool either_role = false) const;
+  pap_internal::typed_age::Patch propose_ages(int child, int dam, int sire, bool either_role = false) const;
 };
 
 struct DeterministicLocusAssignments {

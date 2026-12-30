@@ -1,6 +1,6 @@
 # Test coverage
 
-`Rscript tools/test.R` runs all 45 supported test files. Quick, standard and
+`Rscript tools/test.R` runs all 49 supported test files. Quick, standard and
 extended currently select the same files; there are no slower oracle-only tiers.
 Use `--jobs=1` for serial files and `--files=` for a focused selection.
 Each scientific call uses one BLAS/OpenMP thread.
@@ -12,6 +12,7 @@ Each scientific call uses one BLAS/OpenMP thread.
 | Relationship likelihoods and catalogs | `test-core.R`, `test-parent-pair-evidence-reads-cut-links-exactly.R`, `test-relationship-catalog.R`, `test-relationship-universe.R`, `test-inference-context.R` |
 | Candidate discovery, exclusion, typed ages, state and retention | `test-candidate-discovery.R`, `test-exclusion.R`, `test-pedigree-consistency.R`, `test-typed-age.R`, `test-search-initialization.R`, `test-retention-policy.R` |
 | Ancestral boundaries, messages and cold rebuilds | `test-ancestral-evidence.R`, `test-ancestral-cold-rebuild.R`, `test-ancestral-survivor-roots.R`, `test-focal-role-cavity.R` |
+| Parents of unrecorded sex | `test-parents-of-unknown-sex-are-assigned-with-open-roles.R`, `test-an-open-parent-keeps-its-genuine-rivals.R`, `test-a-role-follows-the-link-it-rests-on.R`, `test-a-reopened-role-faces-its-newly-possible-rivals.R` |
 | Pre-screen, support, pair rescue and hypothesis suites | `test-ancestral-prescreen-default.R`, `test-joint-support-gates.R`, `test-pair-rescue.R`, `test-hypothesis-suites.R`, `test-s7-reverse-po.R` |
 | Calibration and fixed Foreign | `test-error-calibration-*.R`, `test-calibration-fixed-foreign.R`, `test-two-pass-error.R`, `test-review-*.R`, `test-confidence-dependency-records.R`, `test-confidence-no-raw.R` |
 | Fixed-pedigree final LLRs and nonmutation | `test-fixed-pedigree-llr.R`, `test-final-llr-enumeration.R` |

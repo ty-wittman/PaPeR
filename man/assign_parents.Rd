@@ -35,11 +35,30 @@ Unknown names are an error.}
 }
 \value{
 A data frame with columns \code{id}, \code{dam} and \code{sire}
-  (\code{NA} where no parent is assigned), plus \code{LLRdam},
-  \code{LLRsire}, \code{LLRpair}, \code{OHdam}, \code{OHsire}, \code{MEpair}
-  and availability statuses (see \code{\link{calc_llr}}) when
-  \code{control$CalcLLR} is \code{TRUE}. Attributes:
+  (\code{NA} where no parent is assigned), and \code{parent1_sex_unknown} and
+  \code{parent2_sex_unknown}, which name assigned parents whose role is open;
+  which of the two comes first means nothing. With \code{control$CalcLLR}
+  also \code{LLRdam}, \code{LLRsire}, \code{LLRparent1}, \code{LLRparent2},
+  \code{LLRpair}, the opposite-homozygote and Mendelian-error counts and
+  availability statuses (see \code{\link{calc_llr}}). Attributes:
   \describe{
+    \item{\code{inferred_sex}}{one row per parent of unrecorded sex:
+      \code{role} (\code{"mother"}, \code{"father"} or \code{"open"}),
+      \code{basis} (\code{"mate of recorded sex"}, \code{"age limits"} or
+      \code{"none"}), the \code{mate} and the \code{child} it rests on,
+      \code{through} (the child's other parent, who is linked to this one),
+      \code{agreeing_mates} (how many separate mates of recorded sex the
+      linked parents have) and \code{linked_parents} (how many parents share
+      the one evidence). A role resting on one mate is as good as that link.}
+    \item{\code{role_conflicts}}{candidates that only a role already settled
+      keeps from being a child's parents: two (\code{parent1},
+      \code{parent2}) who would both be the mother, or both the father; or
+      one, with \code{parent2} \code{NA}, whom the age limits allow only in
+      the other role. They are not assigned.}
+    \item{\code{role_reconsidered}}{assignments compared again because a role
+      that had ruled a rival out was open again: the rival, the base-10 lead
+      over it, and the \code{outcome} (\code{"kept"}, \code{"withdrawn"}
+      or \code{"replaced"}).}
     \item{\code{calibration}}{one row per search: rates used, fitted rate and
       95\% bounds, confident trios and the decision.}
     \item{\code{calibration_passes}}{full per-search records.}
@@ -55,12 +74,24 @@ calibrated from the inferred pedigree (see \code{error_calibration} in
 \code{\link{pap_control}}). Remove duplicate samples first with
 \code{\link{find_duplicates}}.
 }
-\details{
-A parent of unknown sex fits the dam and the sire side equally
-  well, so it is assigned only when its role follows from a mate of known
-  sex or from its other offspring. If no genotyped individual has a known
-  sex, few or no parents can be assigned, and a warning says so.
+\section{Parents of unknown sex}{
+
+A genotyped candidate whose sex is not recorded can be a parent like any
+other. Which of a child's two parents is the mother never enters the
+comparison: the same two parents the other way round are the same answer,
+not a rival to it. Where a role changes what a parent is compared with (a
+half sibling shares the mother in one role and the father in the other), the
+parent has to pass in both.
+
+The role is worked out from the present pedigree: a mate of recorded sex
+settles it, directly or through other parents of unknown sex who are linked
+by shared children, and so do \code{MinAgeParent} and \code{MaxAgeParent}
+when they differ between the sexes and leave one arrangement. One mate is
+enough. When the link it rests on goes, the role is open again, and an
+assignment made while the role ruled a rival out is compared with that rival.
+Nothing else gives a sex: not the order of the input, and not the genotypes.
 }
+
 \examples{
 ex <- pap_example
 # A quick run on the first two birth cohorts (224 individuals)
