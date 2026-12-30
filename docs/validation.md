@@ -111,7 +111,7 @@ parents and half-sibling grandparents) the comparison equals exact summation ove
 all genotypes to 1e-10; before, 41 of the 96 checks failed
 (`tests/testthat/test-parent-pair-evidence-reads-cut-links-exactly.R`).
 
-Over the 12 datasets, two children changed, both in inbred 150-SNP panels:
+Over these 12 datasets, two children changed, both in inbred 150-SNP panels:
 
 | Child | Before | Now | Why |
 |---|---|---|---|
@@ -120,6 +120,32 @@ Over the 12 datasets, two children changed, both in inbred 150-SNP panels:
 
 Both are close calls between relatives. The corrected value is the exact one;
 no final LLR of an unchanged parent moved.
+
+**Parents of unknown sex.** With every sex recorded nothing changed in 25
+datasets, neither a parent nor a final LLR: the 12 above, 5 with 35% of
+individuals ungenotyped (100 to 150 SNPs, or 20 microhaplotypes) and 8 weak SNP
+panels. With 50% or 100% of the sexes hidden (8 datasets made from those above,
+4,990 true parents genotyped):
+
+| | True parents named | Wrong parents named |
+|---|---|---|
+| before | 3,029 | 3 |
+| now | 4,946 | 5 |
+
+- With all sexes hidden (three datasets) nobody was named before. Now exactly
+  the parents are named that are named when every sex is recorded, all with
+  their roles open. The two further wrong parents are the ones also named with
+  recorded sexes.
+- With half hidden (five datasets) the parents are again the same as with every
+  sex recorded. No parent named correctly was given the wrong role.
+
+On two weak panels (70 and 80 SNPs, 35% of individuals ungenotyped, half the
+sexes hidden) true parents named rose from 596 to 610 and wrong ones from 26 to
+32. The first panel again ends as with recorded sexes. In the second, three
+children differ from the run with recorded sexes: without sexes, two individuals
+of one sex can be a rival pair that a recorded sex would rule out, and a false
+pair can put a true mother and father on the same side, so that the true pair is
+refused and listed in `role_conflicts`. One parent there has the wrong role.
 
 ## Blind test sets
 

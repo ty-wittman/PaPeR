@@ -209,6 +209,17 @@ parent-offspring rivals. In S37 the half-sibling plus
 parent-offspring numerator requires both endpoints to have no assigned parents;
 parent forms enter the parent numerator, never a nonparent rival.
 
+**Parents of unrecorded sex.** Who the parents are and which one is the mother
+are separate questions. The same two parents the other way round are one
+configuration, not a rival. Parents of unrecorded sex who share children form a
+linked group, whose roles are fixed up to one exchange of the whole group; they
+are settled by a mate of recorded sex anywhere in the group, or by age limits
+that differ between the sexes and leave one arrangement. A parent whose role is
+open must beat the rivals of both roles, its support is the lower of the two,
+and its birth years are held to the looser sex's limits. When the link that
+settled a role goes, children whose rivals the role had ruled out are asked
+again, and their parents must lead the newly possible sets by `margin`.
+
 **Screens before scoring:**
 
 - **Opposite homozygotes.** Counts of allele-disjoint loci (both called, no

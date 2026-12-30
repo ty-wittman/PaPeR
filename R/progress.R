@@ -81,9 +81,10 @@
   native <- record$native_seconds %||% NA_real_
   prepare <- (record$search_seconds %||% seconds) - native
   fitting <- record$fit_seconds %||% 0
-  text <- sprintf("search %d: %d rounds, %d dams, %d sires (%.1f s: %.1f preparing, %.1f searching, %.1f fitting)",
-                  record$pass, as.integer(record$rounds), sum(!is.na(ped$dam)),
-                  sum(!is.na(ped$sire)), seconds, prepare, native, fitting)
+  open <- nrow(.open_parents(ped))
+  text <- sprintf("search %d: %d rounds, %d dams, %d sires%s (%.1f s: %.1f preparing, %.1f searching, %.1f fitting)",
+                  record$pass, as.integer(record$rounds), sum(!is.na(ped$dam)), sum(!is.na(ped$sire)),
+                  if (open) sprintf(", %d parents of unknown sex", open) else "", seconds, prepare, native, fitting)
   fit <- record$fit
   if (is.list(fit) && !is.null(fit$estimated_rates)) {
     name <- names(record$rates_used)[1L]

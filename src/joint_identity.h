@@ -47,10 +47,9 @@ inline void apply(const Form& form,t::topology_detail::Builder& builder,
 // configuration-local; no other candidate's evidence enters a score.
 struct VisitFacts {
   std::set<int> excluded_candidates;
-  std::vector<int> parental_roles;
   std::vector<Form> forms{{}};
   VisitFacts(candidate_catalog::Visit& visit,hypothesis_suite::Suite suite,
-      bool ancestral,bool focal_role_cavity):parental_roles(visit.parents.nrow()+1) {
+      bool ancestral) {
     // Freeze before looking at any row, score or winning relationship side.
     if(ancestral){
       // Static CSR candidates may have become descendants after earlier moves.
@@ -63,8 +62,6 @@ struct VisitFacts {
       for(size_t j=0;j<todo.size();++j)for(int child:children[todo[j]])
         if(excluded_candidates.insert(child).second)todo.push_back(child);
     }
-    for(int v=0;v<visit.parents.nrow();++v)if(!focal_role_cavity||v+1!=visit.focal)for(int s=0;s<2;++s)
-      if(int p=visit.parents(v,s))parental_roles[p]|=1<<s;
     for(const auto& [code,v]:visit.variants)if(hypothesis_suite::contains(suite,code)&&!v.reverse){
       const auto& d=visit.full.at(v.definition);if(d.parent_numerator&&d.registered_class)forms.push_back({code,&d,v.bits});
     }
@@ -79,9 +76,10 @@ struct Context {
   std::map<std::array<int,2>,std::vector<Model>> rows;
   std::optional<Model> unrelated_;
   const Model& unrelated(){if(!unrelated_)unrelated_=build(0,0,{},{});return *unrelated_;}
-  explicit Context(candidate_catalog::Visit& visit,hypothesis_suite::Suite suite,bool ancestral=false,const std::vector<int>* selected_roots=nullptr,bool ancestral_reference=false,bool focal_role_cavity=true,
+  Context(candidate_catalog::Visit& visit,const candidate_catalog::Visit::Arrangement& arranged,hypothesis_suite::Suite suite,bool ancestral=false,
+      const std::vector<int>* selected_roots=nullptr,bool ancestral_reference=false,
       std::shared_ptr<const VisitFacts> shared_facts={}):life(visit.lifetime_view()),
-      facts(shared_facts?std::move(shared_facts):std::make_shared<const VisitFacts>(visit,suite,ancestral,focal_role_cavity)) {
+      facts(shared_facts?std::move(shared_facts):std::make_shared<const VisitFacts>(visit,suite,ancestral)) {
     parentless_hspo=suite==hypothesis_suite::Suite::S37;
     const auto& excluded_candidates=facts->excluded_candidates;
     std::set<int> ids{visit.focal};
@@ -95,12 +93,12 @@ struct Context {
     std::map<int,int> index;
     for(int id:ids){index[id]=int(input.nodes.size());t::TopologyNode n;n.typed_id=id;n.observed=true;n.label="T"+std::to_string(id);input.nodes.push_back(n);roots.push_back(id);}
     input.focal=index.at(visit.focal);input.candidate=-1;
-    const auto& parental_roles=facts->parental_roles;
-    for(int id:ids)if(t::topology_detail::life_sex_value(life,id)!=1&&t::topology_detail::life_sex_value(life,id)!=2&&
-      (parental_roles[id]==1||parental_roles[id]==2))life.sex_overrides.emplace_back(id,parental_roles[id]);
+    for(int id:ids)if(t::topology_detail::life_sex_value(life,id)!=1&&t::topology_detail::life_sex_value(life,id)!=2)
+      if(int role=visit.role_in(arranged,id))life.sex_overrides.emplace_back(id,role);
+    visit.open_parents(ids,life);
     for(int id:ids)if(id!=visit.focal){auto& n=input.nodes[index.at(id)];bool complete=true;
       for(int s=0;s<2;++s)if(int p=visit.parents(id-1,s))if(!index.count(p))complete=false;
-      if(complete)for(int s=0;s<2;++s)if(int p=visit.parents(id-1,s)){n.parents[s]=index.at(p);n.has_birth=true;}}
+      if(complete)for(int s=0;s<2;++s)if(int p=visit.parent_in(arranged,id,s+1)){n.parents[s]=index.at(p);n.has_birth=true;}}
     forms=facts->forms;
   }
   int local(int id)const{if(!id)return -1;for(size_t v=0;v<input.nodes.size();++v)if(input.nodes[v].typed_id==id)return int(v);throw std::out_of_range("Identity parent outside frozen evidence");}

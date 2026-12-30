@@ -24,6 +24,7 @@ struct RecheckContext {
   std::function<void(const Rcpp::DataFrame&)> record_complete_evaluations;
   int& marking_round;
   std::function<void(const Rcpp::DataFrame&, int)> mark_complete_rechecks_stale;
+  std::function<void(const Rcpp::List&)> mark_freed_roles;
   bool defer_intermediate_publication;
   int& deferred_publication_phases;
   std::function<void(const char*, int, bool, bool, const DirtyRegion&)> publish;

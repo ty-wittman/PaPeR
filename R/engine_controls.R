@@ -15,7 +15,6 @@
   likelihood_skip_union_roots = TRUE,
   likelihood_identity_visit_facts = TRUE,
   likelihood_ancestral_message_reuse = TRUE,
-  likelihood_focal_role_cavity = TRUE,
   likelihood_check_pedigree_joint = TRUE,
   likelihood_domain_order = TRUE,
   likelihood_contraction_log_retry = TRUE,

@@ -30,7 +30,7 @@ static void recompute_signature(
     double& total, double& squared, double& indexed);
 static List active_candidate_side(
     const CandidateSide& source, const IntegerMatrix& parents,
-    int parent_column);
+    const IntegerVector& sex, int parent_column);
 
 static std::vector<int> topological_order(const VisitGraph& pass) {
   const int n = pass.compiled.n;
@@ -542,7 +542,7 @@ std::string parent_signature(
 
 static List active_candidate_side(
     const CandidateSide& source, const IntegerMatrix& parents,
-    int parent_column) {
+    const IntegerVector& sex, int parent_column) {
   const int n = parents.nrow();
   std::vector<int> offsets(static_cast<std::size_t>(n + 1), 0);
   std::vector<int> ids;
@@ -558,21 +558,30 @@ static List active_candidate_side(
       ids.push_back(source.ids[at]);
       quick.push_back(source.quick[at]);
     }
-    const int incumbent = parents(child, parent_column);
-    if (incumbent <= 0) continue;
-    const bool retained = std::find(ids.begin() + offsets[child], ids.end(),
-                                    incumbent) != ids.end();
-    if (retained) continue;
-    int incumbent_at = -1;
-    for (int at = begin; at < end; ++at) if (source.ids[at] == incumbent) {
-      incumbent_at = at;
-      break;
+    for (int column = 0; column < 2; ++column) {
+      const int incumbent = parents(child, column);
+      if (incumbent <= 0) continue;
+      // A current parent of unrecorded sex belongs to each list that names it:
+      // its column is where it is stored, not its role.
+      const int recorded = sex[incumbent - 1];
+      const bool unsexed = recorded != 1 && recorded != 2;
+      if (!unsexed && column != parent_column) continue;
+      const bool retained = std::find(ids.begin() + offsets[child], ids.end(),
+                                      incumbent) != ids.end();
+      if (retained) continue;
+      int incumbent_at = -1;
+      for (int at = begin; at < end; ++at) if (source.ids[at] == incumbent) {
+        incumbent_at = at;
+        break;
+      }
+      if (incumbent_at < 0) {
+        if (unsexed) continue;
+        engine_stop("native Stage-1 current incumbent lacks static candidate metadata");
+      }
+      ids.push_back(incumbent);
+      quick.push_back(source.quick[incumbent_at]);
+      forced[child] = 1;
     }
-    if (incumbent_at < 0)
-      engine_stop("native Stage-1 current incumbent lacks static candidate metadata");
-    ids.push_back(incumbent);
-    quick.push_back(source.quick[incumbent_at]);
-    forced[child] = 1;
   }
   offsets[n] = static_cast<int>(ids.size());
   return List::create(
@@ -585,8 +594,9 @@ List refresh_active_candidates(
     List& inputs, const IntegerMatrix& parents,
     const CandidateSide& dam_source,
     const CandidateSide& sire_source) {
-  const List dam = active_candidate_side(dam_source, parents, 0);
-  const List sire = active_candidate_side(sire_source, parents, 1);
+  const IntegerVector sex = inputs["sex"];
+  const List dam = active_candidate_side(dam_source, parents, sex, 0);
+  const List sire = active_candidate_side(sire_source, parents, sex, 1);
   inputs["dam_offsets"] = dam["offsets"];
   inputs["dam_ids"] = dam["ids"];
   inputs["dam_quick"] = dam["quick"];

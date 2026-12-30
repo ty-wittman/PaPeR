@@ -92,16 +92,14 @@ find_duplicates <- function(GenoM, Dropout = NULL, Foreign = NULL, thresh = 0,
 #' @keywords internal
 #' @noRd
 .known_related_pairs <- function(ped, ids = NULL) {
-  ped <- .plain_pedigree(ped, "Pedigree", first = ids)
   keyp <- function(a, b) paste(pmin(a, b), pmax(a, b))
-  k <- character(0)
-  po <- !is.na(ped$dam); k <- c(k, keyp(ped$id[po], ped$dam[po]))
-  po <- !is.na(ped$sire); k <- c(k, keyp(ped$id[po], ped$sire[po]))
-  for (par in c("dam", "sire")) {          # sibs: share a parent
-    grp <- split(ped$id, ped[[par]])
-    for (g in grp) if (length(g) > 1) {
-      cb <- utils::combn(g, 2); k <- c(k, keyp(cb[1, ], cb[2, ]))
-    }
+  ped <- .plain_pedigree(ped, "Pedigree", first = ids)
+  links <- data.frame(id = rep(ped$id, ncol(ped) - 1L), parent = unlist(ped[-1L], use.names = FALSE),
+                      stringsAsFactors = FALSE)
+  links <- links[!is.na(links$parent), ]
+  k <- keyp(links$id, links$parent)
+  for (g in split(links$id, links$parent)) if (length(g) > 1) {   # sibs: share a parent
+    cb <- utils::combn(g, 2); k <- c(k, keyp(cb[1, ], cb[2, ]))
   }
   unique(k)
 }
@@ -114,8 +112,9 @@ find_duplicates <- function(GenoM, Dropout = NULL, Foreign = NULL, thresh = 0,
 #' relationships (the analogue of Sequoia's \code{GetMaybeRel}).
 #'
 #' @inheritParams find_duplicates
-#' @param Pedigree optional \code{data.frame(id, dam, sire)}; pairs already
-#'   related in it are left out.
+#' @param Pedigree optional \code{data.frame(id, dam, sire)}, with the columns
+#'   for parents of unknown sex if it has them; pairs already related in it are
+#'   left out.
 #' @param LifeHistData unused; kept for call compatibility. All pairs are
 #'   scanned.
 #' @param thresh minimum base-10 LLR of the top relationship against unrelated.

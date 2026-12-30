@@ -161,6 +161,25 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// parent_roles_cpp
+List parent_roles_cpp(IntegerMatrix parents, LogicalVector stated, IntegerVector sex, IntegerVector birth_lo, IntegerVector birth_hi, IntegerVector year_last, NumericVector min_age, NumericVector max_age, bool held);
+RcppExport SEXP _PaPeR_parent_roles_cpp(SEXP parentsSEXP, SEXP statedSEXP, SEXP sexSEXP, SEXP birth_loSEXP, SEXP birth_hiSEXP, SEXP year_lastSEXP, SEXP min_ageSEXP, SEXP max_ageSEXP, SEXP heldSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< IntegerMatrix >::type parents(parentsSEXP);
+    Rcpp::traits::input_parameter< LogicalVector >::type stated(statedSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type sex(sexSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type birth_lo(birth_loSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type birth_hi(birth_hiSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type year_last(year_lastSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type min_age(min_ageSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type max_age(max_ageSEXP);
+    Rcpp::traits::input_parameter< bool >::type held(heldSEXP);
+    rcpp_result_gen = Rcpp::wrap(parent_roles_cpp(parents, stated, sex, birth_lo, birth_hi, year_last, min_age, max_age, held));
+    return rcpp_result_gen;
+END_RCPP
+}
 // screen_rel_pairs_cpp
 DataFrame screen_rel_pairs_cpp(List tables, IntegerMatrix G, NumericMatrix Delta, IntegerVector focal, IntegerVector alts, double thresh, IntegerVector byear, int max_agediff, int min_agediff, int oh_max);
 RcppExport SEXP _PaPeR_screen_rel_pairs_cpp(SEXP tablesSEXP, SEXP GSEXP, SEXP DeltaSEXP, SEXP focalSEXP, SEXP altsSEXP, SEXP threshSEXP, SEXP byearSEXP, SEXP max_agediffSEXP, SEXP min_agediffSEXP, SEXP oh_maxSEXP) {
@@ -223,8 +242,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // typed_age_state_cpp
-SEXP typed_age_state_cpp(IntegerMatrix parents, IntegerVector lo, IntegerVector hi, IntegerVector last, NumericVector minimum, NumericVector maximum);
-RcppExport SEXP _PaPeR_typed_age_state_cpp(SEXP parentsSEXP, SEXP loSEXP, SEXP hiSEXP, SEXP lastSEXP, SEXP minimumSEXP, SEXP maximumSEXP) {
+SEXP typed_age_state_cpp(IntegerMatrix parents, IntegerVector lo, IntegerVector hi, IntegerVector last, NumericVector minimum, NumericVector maximum, Nullable<LogicalVector> open);
+RcppExport SEXP _PaPeR_typed_age_state_cpp(SEXP parentsSEXP, SEXP loSEXP, SEXP hiSEXP, SEXP lastSEXP, SEXP minimumSEXP, SEXP maximumSEXP, SEXP openSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -234,7 +253,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< IntegerVector >::type last(lastSEXP);
     Rcpp::traits::input_parameter< NumericVector >::type minimum(minimumSEXP);
     Rcpp::traits::input_parameter< NumericVector >::type maximum(maximumSEXP);
-    rcpp_result_gen = Rcpp::wrap(typed_age_state_cpp(parents, lo, hi, last, minimum, maximum));
+    Rcpp::traits::input_parameter< Nullable<LogicalVector> >::type open(openSEXP);
+    rcpp_result_gen = Rcpp::wrap(typed_age_state_cpp(parents, lo, hi, last, minimum, maximum, open));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -274,11 +294,12 @@ static const R_CallMethodDef CallEntries[] = {
     {"_PaPeR_score_basis_pairs_cpp", (DL_FUNC) &_PaPeR_score_basis_pairs_cpp, 5},
     {"_PaPeR_calc_trio_LL_cpp", (DL_FUNC) &_PaPeR_calc_trio_LL_cpp, 5},
     {"_PaPeR_error_count_pmf_cpp", (DL_FUNC) &_PaPeR_error_count_pmf_cpp, 3},
+    {"_PaPeR_parent_roles_cpp", (DL_FUNC) &_PaPeR_parent_roles_cpp, 9},
     {"_PaPeR_screen_rel_pairs_cpp", (DL_FUNC) &_PaPeR_screen_rel_pairs_cpp, 10},
     {"_PaPeR_count_oh_me_trio_cpp", (DL_FUNC) &_PaPeR_count_oh_me_trio_cpp, 4},
     {"_PaPeR_count_mendelian_errors_batch_cpp", (DL_FUNC) &_PaPeR_count_mendelian_errors_batch_cpp, 4},
     {"_PaPeR_run_parentage_cpp", (DL_FUNC) &_PaPeR_run_parentage_cpp, 3},
-    {"_PaPeR_typed_age_state_cpp", (DL_FUNC) &_PaPeR_typed_age_state_cpp, 6},
+    {"_PaPeR_typed_age_state_cpp", (DL_FUNC) &_PaPeR_typed_age_state_cpp, 7},
     {"_PaPeR_typed_age_query_cpp", (DL_FUNC) &_PaPeR_typed_age_query_cpp, 3},
     {"_PaPeR_pap_removed_path_hit_cpp", (DL_FUNC) &_PaPeR_pap_removed_path_hit_cpp, 0},
     {NULL, NULL, 0}

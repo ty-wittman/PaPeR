@@ -22,7 +22,6 @@ Bug fixes:
 * `MinAgeParent` and `MaxAgeParent` with two named values are read by name
   (`dam` and `sire`); the order used to decide even when the names disagreed.
 * Fractional `Sex` codes are rejected instead of truncated.
-* `assign_parents()` warns when no genotyped individual has a known sex.
 * `get_maybe_rel()` row names run from 1.
 * Numeric IDs such as 100000 were read as `"1e+05"`. `assign_parents()` then
   stopped with a missing birth year, and `score_pedigree()` counted correct
@@ -41,6 +40,21 @@ Changes to assignments:
   birth in full. Where matings between relatives, or a web of shared mates, make
   a loop in the pedigree, one parent link of the loop was left out there and the
   evidence behind it was lost. Close calls near such loops can change.
+* `assign_parents()` assigns parents whose sex is not recorded. Before, the same
+  two parents with the roles swapped counted as a rival, so such a parent was
+  found only when something else had already settled its role.
+  - The result always has two more columns, `parent1_sex_unknown` and
+    `parent2_sex_unknown`, for parents who may be the mother or the father.
+  - `attr(, "inferred_sex")` lists every parent of unrecorded sex with its role
+    and what the role rests on: a mate of recorded sex, or the age limits. The
+    role goes when that evidence goes, and assignments that relied on it are
+    compared with their rivals again (`attr(, "role_reconsidered")`).
+    `attr(, "role_conflicts")` lists candidate pairs refused because both would
+    have to be the mother, or both the father.
+  - `calc_llr()` takes and scores the new columns, `get_maybe_rel()` reads them,
+    and `score_pedigree()` also returns `parents` (was the right individual
+    named?) and `roles`.
+  - With every sex recorded, results do not change.
 
 Improvements:
 

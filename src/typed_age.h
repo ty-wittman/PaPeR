@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <numeric>
 #include <stdexcept>
 #include <vector>
@@ -39,12 +40,16 @@ class State {
   std::vector<std::vector<int>> children;
   std::vector<Year> original_lo, original_hi, lo, hi, last;
   std::array<Year,2> minimum, maximum;
+  // Children whose parents' roles are open: either parent may be the mother,
+  // so only the looser of the two sexes' limits is certain. Empty: none.
+  std::vector<unsigned char> open;
   bool feasible=true;
 
   State(const std::vector<int>& lower,const std::vector<int>& upper,
         const std::vector<int>& year_last,const std::array<double,2>& min_age,
         const std::array<double,2>& max_age,
-        const std::vector<std::array<int,2>>& links):parents(links) {
+        const std::vector<std::array<int,2>>& links,
+        std::vector<unsigned char> open_roles={}):parents(links),open(std::move(open_roles)) {
     const int n=parents.size();
     if(lower.size()!=parents.size()||upper.size()!=parents.size()||year_last.size()!=parents.size())
       throw std::invalid_argument("typed age input sizes differ");
@@ -73,16 +78,28 @@ class State {
     feasible=feasible&&p.feasible;if(feasible)publish(p);
   }
 
+  // Exchange a child's mother and father when both sexes have the same limits.
+  void swap_columns(int child) {
+    if(minimum[0]!=minimum[1]||maximum[0]!=maximum[1])throw std::logic_error("age limits differ between the sexes");
+    std::swap(parents[child][0],parents[child][1]);
+  }
   bool exact(int v) const { return original_lo[v]==original_hi[v]; }
-  Patch propose(int child,std::array<int,2> replacement) const {
+  // How a birth is held to the two sexes' limits: by its columns, by its
+  // columns exchanged, or only by the looser of the two.
+  enum class Hold { columns, exchanged, either };
+  // Roles to assume for one question in place of the state's: how each birth is
+  // held, and the births held more tightly than now.
+  struct Roles { std::function<Hold(int)> hold; std::vector<int> tighter; };
+  Patch propose(int child,std::array<int,2> replacement,const Roles* roles=nullptr) const {
     if(child<0||std::size_t(child)>=parents.size())throw std::invalid_argument("typed age child out of range");
     for(int p:replacement)if(p < -1||p>=int(parents.size()))throw std::invalid_argument("typed age parent out of range");
     Patch patch;
     if(!feasible){patch.feasible=false;return patch;}
-    if(parents[child]==replacement)return patch;
+    if(parents[child]==replacement&&!roles)return patch;
     std::vector<unsigned char> seen(parents.size());
     auto add=[&](int v){if(v>=0&&!seen[v]){seen[v]=1;patch.nodes.push_back(v);}};
     add(child);for(int p:parents[child])add(p);for(int p:replacement)add(p);
+    if(roles)for(int v:roles->tighter){add(v);for(int p:parents[v])add(p);}
     // Union of old/new affected components, cut at exact-year boundaries.
     // The endpoints are seeds even when exact; no other branch through an
     // exact endpoint can change when this edge is edited.
@@ -95,7 +112,7 @@ class State {
     }
     bool removed=false;
     for(int s=0;s<2;++s)removed|=parents[child][s]>=0&&parents[child][s]!=replacement[s];
-    solve(patch,child,replacement,removed);
+    solve(patch,child,replacement,removed||roles,roles);
     return patch;
   }
 
@@ -117,7 +134,7 @@ class State {
   }
  private:
   void publish(const Patch& p){for(std::size_t j=0;j<p.nodes.size();++j){lo[p.nodes[j]]=p.lo[j];hi[p.nodes[j]]=p.hi[j];}}
-  void solve(Patch& out,int child,std::array<int,2> replacement,bool reset) const {
+  void solve(Patch& out,int child,std::array<int,2> replacement,bool reset,const Roles* roles=nullptr) const {
     const int m=out.nodes.size();std::vector<int> index(parents.size(),-1);
     out.lo.resize(m);out.hi.resize(m);
     for(int j=0;j<m;++j){int v=out.nodes[j];index[v]=j;out.lo[j]=reset?original_lo[v]:lo[v];out.hi[j]=reset?original_hi[v]:hi[v];}
@@ -126,12 +143,16 @@ class State {
     std::vector<std::vector<Edge>> edges(m);
     for(int j=0;j<m;++j) {
       int v=out.nodes[j];auto row=links(v);
+      const Hold hold=roles?roles->hold(v):!open.empty()&&open[v]?Hold::either:Hold::columns;
       for(int s=0;s<2;++s)if(row[s]>=0) {
         int p=row[s],i=index[p];
         out.hi[j]=std::min(out.hi[j],last[p]);
         if(i<0)continue; // unchanged edge beyond an exact boundary
-        edges[i].push_back({j,minimum[s]});
-        if(maximum[s]!=infinity)edges[j].push_back({i,-maximum[s]});
+        const int side=hold==Hold::exchanged?1-s:s;
+        const Year least=hold==Hold::either?std::min(minimum[0],minimum[1]):minimum[side];
+        const Year most=hold==Hold::either?std::max(maximum[0],maximum[1]):maximum[side];
+        edges[i].push_back({j,least});
+        if(most!=infinity)edges[j].push_back({i,-most});
       }
       if(out.lo[j]>out.hi[j]){out.feasible=false;return;}
     }

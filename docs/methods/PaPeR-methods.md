@@ -127,7 +127,7 @@ Equation (7) is the form PaPeR computes with. It never builds the $G^3$ table $T
 
 ### 3.1 State
 
-The only pedigree state is one dam slot and one sire slot for each genotyped individual, each holding a genotyped individual or nothing. A valid state is a directed acyclic graph. No individual is its own parent. A child's dam and sire differ. No individual is used as a dam for one child and a sire for another. Known sexes are respected, and every link is feasible given birth years (Section 7.3). PaPeR never creates individuals: unsampled parents, which Sequoia represents by dummy individuals, are simply empty slots.
+The only pedigree state is one dam slot and one sire slot for each genotyped individual, each holding a genotyped individual or nothing. A valid state is a directed acyclic graph. No individual is its own parent. A child's dam and sire differ. No individual is used as a dam for one child and a sire for another. Known sexes are respected; which slot holds a parent of unrecorded sex carries no information until something settles its role (Section 5.6). Every link is feasible given birth years (Section 7.3). PaPeR never creates individuals: unsampled parents, which Sequoia represents by dummy individuals, are simply empty slots.
 
 ### 3.2 Families and incidences
 
@@ -333,6 +333,18 @@ and each support that applies (a parent not already assigned, and the pair when 
 **Choice.** Among the configurations that pass every gate, PaPeR picks the one with the largest identity score. It must also beat the next best configuration by a margin, $I(c)-\max_{c'\ne c}I(c')>\text{margin}\cdot\ln 10$, with margin 0.5 by default. Ties within $10^{-6}$ go to the current parents, then to fewer parents, then to input order. A current parent is never removed just because "no parent" scores competitively. It is removed only if it now fails a gate or is replaced by a better-supported configuration.
 
 Supports are computed before the relationship panel. A configuration that fails its support test is never scored against rivals, and that ordering saves most of the cost of the gates.
+
+### 5.6 Parents of unrecorded sex
+
+Who the parents are and which one is the mother are separate questions. If neither sex is recorded, $(d,s)$ and $(s,d)$ have the same likelihood; counted as two configurations, each would block the other. PaPeR treats them as one.
+
+Two parents of the same child have opposite roles, so the parents of unrecorded sex who are linked by shared children form groups in which every role follows from any one of them. A group is *settled* by a mate of recorded sex anywhere in it, or by age limits that differ between the sexes and leave only one arrangement. Nothing else gives a sex. A parent in a group that is not settled has an *open* role. It is assigned like any other parent and reported as a parent of unknown sex, with three consequences:
+
+- Some rivals depend on the role: a half sibling shares the mother in one role and the father in the other. A parent whose role is open must beat the rivals of both, and its reported LLR is the lower of the two.
+- Its birth years are held to the looser of the two sexes' limits.
+- A pair whose members the current pedigree puts on the same side is not assigned, and is reported as a conflict.
+
+A role lasts only as long as the links it rests on. When a group becomes open again, every child whose rivals the role had ruled out is asked again, and its parents must lead the newly possible sets by the ordinary margin; otherwise the contested parent is withdrawn.
 
 ## 6. Making exact local likelihoods fast
 
@@ -670,6 +682,7 @@ Zhang, N. L., and Poole, D. (1994). A simple approach to Bayesian network comput
 | SIMD lanes and locus batching | `src/lane_kernels.*`, `src/locus_batches.h` |
 | Scores and decisions | `src/scorer.cpp`, `src/scoring.cpp`, `src/decisions.cpp`, `src/joint_support.h`, `src/partition_totals.h` |
 | Screens and short lists | `R/exclusion.R`, `R/candidate_pool.R`, `R/shortlist.R`, `src/exclusion.cpp`, `src/genotype_checks.*`, `src/pair_rescue.h` |
+| Parents of unrecorded sex | `R/parent_roles.R`, `src/role_groups.h`, `src/parent_roles.cpp` |
 | Life history and ages | `R/lifehistory.R`, `R/ageprior.R`, `src/typed_age.*` |
 | Search loop | `R/search_engine.R`, `src/driver.cpp`, `src/visits.cpp`, `src/recheck.cpp` |
 | Error calibration | `R/error_calibration.R`, `R/error_calibration_multiallelic.R`, `R/error_calibration_policy.R`, `R/error_calibration_iterated.R` |

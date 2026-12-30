@@ -111,8 +111,11 @@
   state
 }
 
+# The supplied parents, and for which children the columns were given as mother
+# and father. Parents of unknown sex take the free columns, which say nothing.
 .normalize_supplied_pedigree <- function(pedigree, ids) {
-  out <- matrix(0L, length(ids), 2L, dimnames = list(ids, c("dam", "sire")))
+  out <- list(parents = matrix(0L, length(ids), 2L, dimnames = list(ids, c("dam", "sire"))),
+              stated = rep(FALSE, length(ids)))
   if (is.null(pedigree)) return(out)
   if (!is.data.frame(pedigree) || !all(c("id", "dam", "sire") %in% names(pedigree)))
     stop("supplied pedigree must be a data.frame with id, dam, and sire",
@@ -125,8 +128,17 @@
     stop("supplied pedigree contains a child absent from the typed inference context",
          call. = FALSE)
   rows <- match(child, ids)
-  out[rows, "dam"] <- .parent_indices(ids, pedigree$dam, "supplied dam")
-  out[rows, "sire"] <- .parent_indices(ids, pedigree$sire, "supplied sire")
+  out$parents[rows, "dam"] <- .parent_indices(ids, pedigree$dam, "supplied dam")
+  out$parents[rows, "sire"] <- .parent_indices(ids, pedigree$sire, "supplied sire")
+  out$stated <- rowSums(out$parents > 0L) > 0L
+  for (column in intersect(.open_parent_columns, names(pedigree))) {
+    parent <- .parent_indices(ids, pedigree[[column]], paste("supplied", column))
+    for (i in which(parent > 0L)) {
+      free <- which(out$parents[rows[i], ] == 0L)
+      if (!length(free)) stop("supplied pedigree names more than two parents for ", child[i], call. = FALSE)
+      out$parents[rows[i], free[1L]] <- parent[i]
+    }
+  }
   out
 }
 
@@ -200,9 +212,13 @@
                      c(i, parent)))
   }
   lh <- state$life_history
+  # A child whose parents' roles are open is held to the looser sex's limits.
+  by_sex <- state$min_age_parent[[1L]] != state$min_age_parent[[2L]] ||
+    state$max_age_parent[[1L]] != state$max_age_parent[[2L]]
+  either <- if (by_sex && anyNA(state$sex)) .parent_roles(state, parents)$open
   age <- typed_age_query_cpp(typed_age_state_cpp(parents, as.integer(lh$BY.min),
     as.integer(lh$BY.max), as.integer(lh$Year.last),
-    as.numeric(state$min_age_parent), as.numeric(state$max_age_parent)), 0L, integer())
+    as.numeric(state$min_age_parent), as.numeric(state$max_age_parent), either), 0L, integer())
   if (!age$feasible) return(invalid("impossible_age_component",
     "no jointly feasible typed birth years under the assigned links", seq_along(ids)))
   .consistency_result(TRUE)
@@ -286,7 +302,8 @@
                                         min_age_parent = 1L,
                                         max_age_parent = NULL,
                                         pedigree = NULL, ctx = NULL,
-                                        candidate_pool = NULL) {
+                                        candidate_pool = NULL,
+                                        hold_stated_roles = FALSE) {
   ids <- as.character(ids)
   if (!length(ids) || anyNA(ids) || any(!nzchar(ids)) || anyDuplicated(ids))
     stop("state IDs must be unique nonempty strings", call. = FALSE)
@@ -301,11 +318,22 @@
   bounds <- .parent_bounds(lh, min_age_parent, max_age_parent)
   state <- .new_parentage_state_empty(
     ids, genotype_rows, lh, bounds$min, bounds$max, ctx)
-  state$parents[,] <- .normalize_supplied_pedigree(pedigree, ids)
-  structural <- .check_parent_matrix(state, state$parents)
-  if (!structural$valid)
-    stop("supplied pedigree structural validation failed [", structural$code,
-         "]: ", structural$reason, call. = FALSE)
+  supplied <- .normalize_supplied_pedigree(pedigree, ids)
+  roles <- .parent_roles(state, supplied$parents, supplied$stated, hold_stated_roles)
+  state$parents[,] <- if (roles$conflict) supplied$parents else roles$parents
+  state$supplied_roles <- if (hold_stated_roles) roles$supplied
+  # Statements that contradict each other have codes of their own.
+  if (!roles$conflict || supplied$stated[roles$conflict]) {
+    structural <- .check_parent_matrix(state, state$parents)
+    if (!structural$valid)
+      stop("supplied pedigree structural validation failed [", structural$code,
+           "]: ", structural$reason, call. = FALSE)
+  }
+  if (roles$conflict)
+    stop("supplied pedigree structural validation failed [parent_role_conflict]: the parents of ",
+         ids[roles$conflict], " (", paste(ids[state$parents[roles$conflict, ]], collapse = ", "),
+         ") cannot be one mother and one father, given recorded sexes, age limits and the other supplied parents",
+         call. = FALSE)
   indexes <- .derive_parentage_indexes(ids, state$parents, state$sex)
   state$reverse_offspring <- indexes$reverse_offspring
   state$inferred_role <- indexes$inferred_role

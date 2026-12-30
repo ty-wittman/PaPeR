@@ -108,18 +108,18 @@
       fit <- list(status = if (!run$converged) "pass_not_converged" else "missing_native_checkpoint")
     } else {
       confidence <- .parentage_final_confidence(
-        run$checkpoint$compact, run$checkpoint$input, run$pedigree,
+        run$checkpoint$compact, run$checkpoint$input, run$stored,
         run$focal_summaries, TRUE, final_revision = run$graph_revision,
         dependency_state = run$complete_trio_record_state)
       fit_tables <- pass_tables
       if (!is.null(basis_cache)) attr(fit_tables, "pap_category_cache") <- basis_cache
-      fit <- estimate_parentage_error(GenoM, fit_tables, run$pedigree, run$MaxMendelE,
+      fit <- estimate_parentage_error(GenoM, fit_tables, run$stored, run$MaxMendelE,
                                       confident = confidence$confident)
       fit <- .parentage_error_ceiling_audit(fit, run$MaxMismatch)
     }
     fit$tables <- NULL
     fit_seconds <- proc.time()[["elapsed"]] - fit_started
-    parents <- run$pedigree
+    parents <- run$stored
     assigned <- sum(!is.na(parents$dam) & nzchar(parents$dam) &
                     !is.na(parents$sire) & nzchar(parents$sire))
     confident <- if (is.null(confidence)) 0L else sum(confidence$confident)

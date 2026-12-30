@@ -11,6 +11,7 @@
 #include "score_types.h"
 #include "evidence_ledger.h"
 #include "candidate_identity.h"
+#include "role_groups.h"
 #include <map>
 #include <memory>
 namespace pap_internal::candidate_catalog {
@@ -98,14 +99,12 @@ struct Visit {
  // pedigree likelihood: questions use only local individuals; the rest enters as stored messages.
  bool local_inputs=false;
  bool local_visit_facts=false;
- std::vector<std::array<int,2>> local_role_counts;
+ // Roles of genotyped parents, with this focal's own links left out.
+ const role_groups::RoleGroups* roles=nullptr;role_groups::RoleGroups own_roles;
 
  explicit Visit(Rcpp::List input,int f,std::shared_ptr<const ImmutableInput> shared={}):focal(f),parents(input["parents"]),immutable(shared?std::move(shared):ImmutableInput::parse(input)),life(immutable->life),simple(immutable->simple),full(immutable->full),variants(immutable->variants){
   parentless_hspo=input.containsElementNamed("pedigree_hypothesis_suite")&&Rcpp::as<std::string>(input["pedigree_hypothesis_suite"])=="S37";
   local_visit_facts=input.containsElementNamed("likelihood_identity_visit_facts")&&Rcpp::as<bool>(input["likelihood_identity_visit_facts"]);
-  if(local_visit_facts)local_role_counts.resize(parents.nrow()+1);
-
-
   ++lifetimes;const auto& doff=immutable->doff;const auto& soff=immutable->soff;const auto& di=immutable->di;const auto& si=immutable->si;
   for(int i=doff[focal-1];i<doff[focal];++i)dam_candidates.push_back(di[i]);
   for(int i=soff[focal-1];i<soff[focal];++i)sire_candidates.push_back(si[i]);
@@ -113,8 +112,7 @@ struct Visit {
   candidates=dam_candidates;candidates.insert(candidates.end(),sire_candidates.begin(),sire_candidates.end());
   int n=parents.nrow();std::vector<int>d(n+1),s(n+1),e(n+1,-1);std::vector<std::vector<int>>children(n+1);source.resize(n);
   for(int v=1;v<=n;++v){d[v]=parents(v-1,0);s[v]=parents(v-1,1);e[v]=v-1;source[v-1]={{d[v]-1,s[v]-1}};
-   for(int p:{d[v],s[v]})if(p)children[p].push_back(v);
-   if(local_visit_facts){if(d[v])++local_role_counts[d[v]][0];if(s[v])++local_role_counts[s[v]][1];}}
+   for(int p:{d[v],s[v]})if(p)children[p].push_back(v);}
   snapshot=std::make_unique<PedigreeGraphSnapshot>(n,d,s,children,e,0);++snapshots;
   // pedigree likelihood questions read local inputs and stored forest messages, never this
   // ledger; its whole-component closure costs O(N) per candidate per visit.
@@ -126,7 +124,87 @@ struct Visit {
    if(!ages.feasible)throw std::runtime_error("typed age source is infeasible");
    typed_bounds=ages.bounds();
   }
-
+  if(role_groups::active)roles=role_groups::active;
+  else{
+   std::vector<int> sex(1,0);sex.insert(sex.end(),life.sex.begin(),life.sex.end());d[focal]=s[focal]=0;
+   own_roles=role_groups::RoleGroups(std::move(sex),d,s);roles=&own_roles;
+   if(!roles->valid())throw std::runtime_error("one individual is both a mother and a father");
+  }
+ }
+ // One consistent arrangement of the open role groups that a question reads.
+ // Known roles never change; a swapped group exchanges the mother and father
+ // of every child its members have.
+ struct Arrangement {
+  std::vector<int> swapped; // group numbers, ascending
+  bool swaps(int group)const{return group&&std::binary_search(swapped.begin(),swapped.end(),group);}
+  void toggle(int group){auto at=std::lower_bound(swapped.begin(),swapped.end(),group);
+   if(at!=swapped.end()&&*at==group)swapped.erase(at);else swapped.insert(at,group);}
+  bool operator<(const Arrangement& other)const{return swapped<other.swapped;}
+ };
+ // The arrangement in which `dam` can be this child's mother and `sire` its father.
+ Arrangement arrangement(int dam,int sire)const{auto found=roles->swaps(dam,sire);
+  if(!found.ready)throw std::logic_error("a question was asked of parents that cannot take these roles");
+  return {std::move(found.groups)};}
+ int parent_in(const Arrangement& arranged,int v,int side)const{
+  if(!arranged.swapped.empty())for(int p:{parents(v-1,0),parents(v-1,1)})if(arranged.swaps(roles->group(p)))return parents(v-1,2-side);
+  return parents(v-1,side-1);
+ }
+ // Role of an individual of unrecorded sex as a parent of others: 0 none, 1 mother, 2 father.
+ int role_in(const Arrangement& arranged,int id)const{
+  const int column=roles->column(id);return column&&arranged.swaps(roles->group(id))?3-column:column;}
+ // A rival relationship that ties two births (or one individual's role and a
+ // birth) by column is a different claim when one of the two is arranged the
+ // other way round: "shares the candidate's mother" becomes "shares the
+ // candidate's father". While either side of the tie is open, both are rivals.
+ struct OtherReading {Arrangement arranged;int side=0;std::vector<int> codes;};
+ std::vector<OtherReading> other_readings(int candidate,int side,int opposite,const std::vector<int>& codes)const{
+  std::vector<OtherReading> out;if(!roles->any())return out;
+  constexpr int none=-1,settled=0,free_opposite=-2;
+  const auto base=side==1?arrangement(candidate,opposite):arrangement(opposite,candidate);
+  const auto role=[&](int v){if(v<=0)return none;const int g=roles->group(v);return roles->known(v)?settled:g?g:none;};
+  const auto birth=[&](int v){
+   if(v<=0)return none;
+   if(v==focal){if(!opposite)return none;if(roles->supplied(focal))return settled;const int r=role(opposite);return r==none?free_opposite:r;}
+   int found=none;for(int p:{parents(v-1,0),parents(v-1,1)})if(p&&!(v==candidate&&p==focal)){const int r=role(p);if(r==settled)return settled;found=r;}
+   return found;};
+  const auto add=[&](int code,int first,int second){
+   if(first==none||second==none||first==second)return;
+   // Keep the tested side where possible: swap the other birth.
+   const int swap=second!=settled&&second!=free_opposite?second:first!=settled?first:second;
+   Arrangement arranged=base;int tested=side;
+   if(swap!=free_opposite)arranged.toggle(swap);
+   if(swap==free_opposite||swap==role(opposite))tested=3-side;
+   for(auto& row:out)if(row.side==tested&&row.arranged.swapped==arranged.swapped){
+    if(std::find(row.codes.begin(),row.codes.end(),code)==row.codes.end())row.codes.push_back(code);return;}
+   out.push_back({std::move(arranged),tested,{code}});};
+  const auto candidate_parent=[&](int which){const int p=parent_in(base,candidate,which);return p==focal?0:p;};
+  for(int code:codes){
+   if(code>=28){
+    // Compound relationships tie several births: read each open group both ways.
+    std::vector<int> open{birth(focal),birth(candidate),birth(opposite),role(candidate),role(focal),
+     birth(candidate_parent(1)),birth(candidate_parent(2))};
+    std::sort(open.begin(),open.end());open.erase(std::unique(open.begin(),open.end()),open.end());
+    for(int g:open)if(g!=none&&g!=settled)add(code,settled,g);
+    continue;
+   }
+   if(code==25||code==26){add(code,role(focal),birth(candidate));continue;}
+   const auto& m=simple.at(code);
+   if(m.relationship=="FS"||m.relationship=="HS")add(code,birth(focal),birth(candidate));
+   else if(m.relationship=="GP"){
+    if(m.focal_is_descendant){if(m.bridge_side!=side)add(code,role(candidate),birth(opposite));}
+    else add(code,role(focal),birth(candidate_parent(m.bridge_side)));
+   }else if(m.relationship=="FA"||m.relationship=="HA"){
+    if(m.focal_is_descendant){if(m.bridge_side!=side)add(code,birth(candidate),birth(opposite));}
+    else add(code,birth(focal),birth(candidate_parent(m.bridge_side)));
+   }
+  }
+  return out;
+ }
+ // Those who may be a mother or a father, when the two have different age
+ // limits. Whether the focal's proposed parents fit theirs was checked before.
+ void open_parents(const std::set<int>& ids,t::Life& context_life)const{
+  if(roles->any()&&(life.min_age[0]!=life.min_age[1]||life.max_age[0]!=life.max_age[1]))
+   for(int v:ids)if(roles->unsexed(v)&&!roles->known(v))context_life.open_parents.push_back(v);
  }
  t::Life lifetime_view()const {
   t::Life out;out.borrowed_sex=&life.sex;out.borrowed_birth_lo=&life.birth_lo;
@@ -137,7 +215,7 @@ struct Visit {
  // their parents and grandparents (raw: the focal and every candidate). A
  // birth is kept only when all its known parents are present, so every model
  // birth is either a real birth among these individuals or the hypothesis.
- template<class Parent> t::Input local_input(int candidate,int side,int opposite,t::Life& context_life,Parent&& parent){
+ template<class Parent> t::Input local_input(const Arrangement& arranged,int candidate,int side,int opposite,t::Life& context_life,Parent&& parent){
   std::set<int> ids{focal};
   if(candidate||opposite){
    std::set<int> layer{focal};if(candidate)layer.insert(candidate);if(opposite)layer.insert(opposite);
@@ -156,30 +234,16 @@ struct Visit {
   for(int v:ids){auto& node=out.nodes[index(v)];bool complete=true,any=false;
    for(int s=0;s<2;++s)if(int p=parent(v,s)){any=true;if(index(p)<0)complete=false;}
    if(any&&complete){for(int s=0;s<2;++s)if(int p=parent(v,s))node.parents[s]=index(p);node.has_birth=true;}}
-  std::vector<int> roles;
-  if(!local_visit_facts){roles.resize(parents.nrow()+1);
-    for(int v=1;v<=parents.nrow();++v)for(int s=0;s<2;++s)if(int p=parent(v,s))roles[p]|=1<<s;
-  }
-  auto role=[&](int id){
-    if(!local_visit_facts)return roles[id];
-    auto count=local_role_counts[id];
-    // Only the focal and candidate births differ in input()'s cavity. Repair
-    // role counts by those incidences, retaining roles from other offspring.
-    for(int which=0;which<2;++which){int v=which?candidate:focal;
-      if(v<=0||(which&&v==focal))continue;
-      for(int s=0;s<2;++s){if(parents(v-1,s)==id)--count[s];if(parent(v,s)==id)++count[s];}
-    }
-    return int(count[0]>0)+2*int(count[1]>0);
-  };
   for(int v:ids)if(t::topology_detail::life_sex_value(context_life,v)!=1&&t::topology_detail::life_sex_value(context_life,v)!=2){
-    int r=role(v);if(r==1||r==2)context_life.sex_overrides.emplace_back(v,r);
+    int r=role_in(arranged,v);if(r==1||r==2)context_life.sex_overrides.emplace_back(v,r);
   }
+  open_parents(ids,context_life);
   out.focal=index(focal);out.candidate=candidate?index(candidate):-1;out.proposed_parent_side=side;return out;
  }
- t::Input input(int candidate,int side,int opposite,t::Life& context_life){
+ t::Input input(const Arrangement& arranged,int candidate,int side,int opposite,t::Life& context_life){
   auto parent=[&](int v,int s){if(v==focal)return side==0?0:s==side-1?0:opposite;
-   int p=parents(v-1,s);return v==candidate&&p==focal?0:p;};
-  if(local_inputs)return local_input(candidate,side,opposite,context_life,parent);
+   int p=parent_in(arranged,v,s+1);return v==candidate&&p==focal?0:p;};
+  if(local_inputs)return local_input(arranged,candidate,side,opposite,context_life,parent);
   std::set<int> ids=ledger.observed;ids.insert(focal);if(candidate)ids.insert(candidate);if(opposite)ids.insert(opposite);
   for(int v:ledger.observed)for(int s=0;s<2;++s)if(parent(v,s))ids.insert(parent(v,s));
   t::Input out;out.max_typed_nodes=4096;out.max_nodes=8192;out.optional_source_birth_budget=0;out.life=&context_life;
@@ -192,8 +256,9 @@ struct Visit {
    t::TopologyNode copy;copy.label="LedgerCopy_"+std::to_string(edge.first)+"_"+std::to_string(edge.second);
    out.nodes[child].parents[side]=out.nodes.size();out.nodes.push_back(std::move(copy));
   }
-  std::vector<int> roles(parents.nrow()+1);for(int v=1;v<=parents.nrow();++v)for(int s=0;s<2;++s){int p=parent(v,s);if(p)roles[p]|=1<<s;}
-  for(int v:ids)if(t::topology_detail::life_sex_value(context_life,v)!=1&&t::topology_detail::life_sex_value(context_life,v)!=2&&(roles[v]==1||roles[v]==2))context_life.sex_overrides.emplace_back(v,roles[v]);
+  for(int v:ids)if(t::topology_detail::life_sex_value(context_life,v)!=1&&t::topology_detail::life_sex_value(context_life,v)!=2)
+   if(int r=role_in(arranged,v))context_life.sex_overrides.emplace_back(v,r);
+  open_parents(ids,context_life);
   out.focal=index[focal];out.candidate=candidate?index[candidate]:-1;out.proposed_parent_side=side;return out;
  }
  t::TopologyModel build(const t::Input& input,int code,const t::topology_detail::Builder* source=nullptr){
@@ -211,8 +276,10 @@ struct Visit {
   t::Life life;t::Input input;id::CatalogIdentities identities;
   size_t ready_models=0;std::unordered_set<id::AtomKey,id::AtomHash> invariant;
   std::map<int,t::TopologyModel> built;std::unique_ptr<t::topology_detail::Builder> source;
-  Context(Visit& visit,int candidate,int side,int opposite):life(visit.lifetime_view()),identities(visit.parents.nrow()){
-   input=visit.input(candidate,side,opposite,life);if(visit.reuse_source){try{source=std::make_unique<t::topology_detail::Builder>(input);++visit.source_builds;}catch(const t::topology_detail::Failure&){}catch(const std::bad_alloc&){}}auto unrelated=visit.build(input,1,source.get());if(source)++visit.source_copies;
+  // The tested candidate on its side, or the arrangement of another reading.
+  Context(Visit& visit,int candidate,int side,int opposite,const Arrangement* other=nullptr):life(visit.lifetime_view()),identities(visit.parents.nrow()){
+   input=visit.input(other?*other:side==1?visit.arrangement(candidate,opposite):visit.arrangement(opposite,candidate),
+    candidate,side,opposite,life);if(visit.reuse_source){try{source=std::make_unique<t::topology_detail::Builder>(input);++visit.source_builds;}catch(const t::topology_detail::Failure&){}catch(const std::bad_alloc&){}}auto unrelated=visit.build(input,1,source.get());if(source)++visit.source_copies;
    if(unrelated.ready()){auto ids=identities.nodes(unrelated);for(const auto& a:pm::structural_atoms(unrelated))invariant.insert(id::atom(a,ids));}
    built.emplace(1,std::move(unrelated));++visit.contexts;
   }
@@ -244,8 +311,8 @@ struct Visit {
   t::Life life;t::Input input;::relationship_topology::configuration::Boundary boundary;
   id::CatalogIdentities identities;size_t ready_models=0;std::unordered_set<id::AtomKey,id::AtomHash> invariant;
   std::map<std::array<int,2>,::relationship_topology::configuration::ModelPair> built;
-  Raw(Visit& visit):life(visit.lifetime_view()),identities(visit.parents.nrow()){
-   input=visit.input(0,0,0,life);input.optional_source_birth_budget=-1;input.retained_source_birth_ids.clear();
+  Raw(Visit& visit,const Arrangement& arranged):life(visit.lifetime_view()),identities(visit.parents.nrow()){
+   input=visit.input(arranged,0,0,0,life);input.optional_source_birth_budget=-1;input.retained_source_birth_ids.clear();
    for(auto& n:input.nodes)if(n.typed_id>0&&!n.observed){n.observed=true;n.neutral_phi=true;}
    std::vector<int>d,s;for(int v:visit.dam_candidates)d.push_back(local(v));for(int v:visit.sire_candidates)s.push_back(local(v));
    boundary=::relationship_topology::configuration::freeze(input,d,s);if(!boundary.ready)throw std::runtime_error(boundary.reason);

@@ -45,6 +45,10 @@ error_count_pmf_cpp <- function(probabilities, called, ceiling) {
     .Call(`_PaPeR_error_count_pmf_cpp`, probabilities, called, ceiling)
 }
 
+parent_roles_cpp <- function(parents, stated, sex, birth_lo, birth_hi, year_last, min_age, max_age, held) {
+    .Call(`_PaPeR_parent_roles_cpp`, parents, stated, sex, birth_lo, birth_hi, year_last, min_age, max_age, held)
+}
+
 screen_rel_pairs_cpp <- function(tables, G, Delta, focal, alts, thresh, byear, max_agediff, min_agediff, oh_max = -1L) {
     .Call(`_PaPeR_screen_rel_pairs_cpp`, tables, G, Delta, focal, alts, thresh, byear, max_agediff, min_agediff, oh_max)
 }
@@ -61,8 +65,8 @@ run_parentage_cpp <- function(compiled, compact, inputs) {
     .Call(`_PaPeR_run_parentage_cpp`, compiled, compact, inputs)
 }
 
-typed_age_state_cpp <- function(parents, lo, hi, last, minimum, maximum) {
-    .Call(`_PaPeR_typed_age_state_cpp`, parents, lo, hi, last, minimum, maximum)
+typed_age_state_cpp <- function(parents, lo, hi, last, minimum, maximum, open = NULL) {
+    .Call(`_PaPeR_typed_age_state_cpp`, parents, lo, hi, last, minimum, maximum, open)
 }
 
 typed_age_query_cpp <- function(pointer, child, parents) {

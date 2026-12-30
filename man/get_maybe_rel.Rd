@@ -27,8 +27,9 @@ two homozygotes. One positive number for the whole panel.}
 random allele drawn from the population. One positive number. Calibration
 never changes it.}
 
-\item{Pedigree}{optional \code{data.frame(id, dam, sire)}; pairs already
-related in it are left out.}
+\item{Pedigree}{optional \code{data.frame(id, dam, sire)}, with the columns
+for parents of unknown sex if it has them; pairs already related in it are
+left out.}
 
 \item{LifeHistData}{unused; kept for call compatibility. All pairs are
 scanned.}

@@ -18,6 +18,9 @@ struct SearchInputs {
   std::vector<double> sire_quick;
   std::vector<int> id_order_rank;
   std::vector<int> sex;
+  // 1-based, empty in a search: parents whose stated column is their role, given
+  // with a pedigree that is only being evaluated.
+  std::vector<char> supplied_roles;
   std::vector<int> birth_lo;
   std::vector<int> birth_hi;
   std::vector<int> year_last;

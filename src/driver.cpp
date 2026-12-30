@@ -248,6 +248,8 @@ List search_rounds_cpp(SEXP compiled_sexp, List inputs) {
   int deferred_publication_phases = 0;
   double deferred_final_publication_seconds = 0.0;
   double deferred_final_publication_wall_seconds = 0.0;
+  compiled.role_records.clear();
+  compiled.role_reconsidered.clear();
   int graph_revision = as<int>(inputs["start_graph_revision"]);
   int message_revision = as<int>(inputs["message_revision"]);
   if (expected_year.size() != compiled.n || ids.size() != compiled.n || max_rounds < 1)
@@ -407,6 +409,9 @@ List search_rounds_cpp(SEXP compiled_sexp, List inputs) {
       const int dam = parents(child - 1, 0);
       const int sire = parents(child - 1, 1);
       if (dam == 0 || sire == 0) continue;
+      check_state.ask(child);
+      pap_internal::role_groups::Scope role_scope(
+        check_state.roles.any() ? &check_state.roles : nullptr);
       // Preserve the original check's explicit structural rejection scope.
       // New role, age, OH or ME policy is outside this scientific work unit.
       const bool hard_rejected = dam < 0 || dam > compiled.n ||
@@ -641,7 +646,7 @@ List search_rounds_cpp(SEXP compiled_sexp, List inputs) {
         int newest=latest[focal];
         for(const CandidateSide* side:{&dam_candidates,&sire_candidates})
           for(int at=side->offsets[focal-1];at<side->offsets[focal];++at)
-            if(side->permanent[at]||side->ids[at]==parents(focal-1,side==&dam_candidates?0:1))newest=std::max(newest,latest[side->ids[at]]);
+            if(side->permanent[at]||side->ids[at]==parents(focal-1,0)||side->ids[at]==parents(focal-1,1))newest=std::max(newest,latest[side->ids[at]]);
         if(newest>last_complete_evaluation_revision[focal]&&!confident_complete(focal,newest))recheck_pending[focal]=1;
       }
     }
@@ -657,7 +662,7 @@ List search_rounds_cpp(SEXP compiled_sexp, List inputs) {
         int newest=std::max({latest[focal],latest[parents(focal-1,0)],latest[parents(focal-1,1)]});
         for(const CandidateSide* side:{&dam_candidates,&sire_candidates})
           for(int at=side->offsets[focal-1];at<side->offsets[focal];++at)
-            if(side->permanent[at]||side->ids[at]==parents(focal-1,side==&dam_candidates?0:1))
+            if(side->permanent[at]||side->ids[at]==parents(focal-1,0)||side->ids[at]==parents(focal-1,1))
               newest=std::max(newest,latest[side->ids[at]]);
         if(newest>last_complete_evaluation_revision[focal]&&!confident_complete(focal,newest))recheck_pending[focal]=1;
       }
@@ -733,6 +738,16 @@ List search_rounds_cpp(SEXP compiled_sexp, List inputs) {
         recheck_pending[static_cast<std::size_t>(focal)] = 1;
     }
   };
+  // Complete pairs whose last evaluation rested on a role that has since been
+  // freed are asked again, however confident they were.
+  const IntegerVector recorded_sex = inputs["sex"];
+  const bool roles_open = std::any_of(recorded_sex.begin(), recorded_sex.end(),
+    [](int sex) { return sex != 1 && sex != 2; });
+  auto mark_freed_roles = [&](const List& result) {
+    if (!complete_recheck_enabled) return;
+    const IntegerVector children = result["role_reconsider"];
+    for (int child : children) recheck_pending[child] = 1;
+  };
   auto pending_recheck_count = [&]() {
     int count = 0;
     for (int focal = 1; focal <= compiled.n; ++focal)
@@ -746,9 +761,22 @@ List search_rounds_cpp(SEXP compiled_sexp, List inputs) {
   // obligations distinguish two otherwise identical pedigrees.
   auto logical_state_signature = [&]() {
     std::ostringstream out;
-    out << parent_signature(ids, parents) << "|pending=";
+    IntegerMatrix sets = parents;
+    if (roles_open) {
+      // Who the parents are, whichever column stores them, and the pairs each
+      // child's last evaluation could not compare.
+      sets = clone(parents);
+      for (int child = 0; child < compiled.n; ++child)
+        if (sets(child, 1) > 0 && (sets(child, 0) == 0 || sets(child, 1) < sets(child, 0)))
+          std::swap(sets(child, 0), sets(child, 1));
+    }
+    out << parent_signature(ids, sets) << "|pending=";
     for (int focal = 1; focal <= compiled.n; ++focal)
       out << (recheck_pending[static_cast<std::size_t>(focal)] ? '1' : '0');
+    if (roles_open) for (const auto& record : compiled.role_records) {
+      out << '|';
+      for (const auto& set : record.refused) out << set.first << '-' << set.second << ',';
+    }
     return out.str();
   };
   std::set<std::string> seen_logical_states;
@@ -772,6 +800,7 @@ List search_rounds_cpp(SEXP compiled_sexp, List inputs) {
     record_complete_evaluations,
     marking_round,
     mark_complete_rechecks_stale,
+    mark_freed_roles,
     defer_intermediate_publication,
     deferred_publication_phases,
     publish,
@@ -825,6 +854,7 @@ List search_rounds_cpp(SEXP compiled_sexp, List inputs) {
     record_complete_evaluations(as<DataFrame>(last_result["focal_summary"]));
     marking_round = round;
     mark_complete_rechecks_stale(moves, graph_revision);
+    mark_freed_roles(last_result);
 
     std::vector<int> dirty_nodes;
     if (as<bool>(inputs["adaptive_selective_publisher"])) {
@@ -1112,6 +1142,32 @@ List search_rounds_cpp(SEXP compiled_sexp, List inputs) {
     _["individual_side_check_active"] = LogicalVector(check_child.size(), false),
     _["action"] = check_action);
 
+  // Parents that only a settled role rules out: both would have to be the
+  // mother, or both the father, or the years leave one only the role it does not
+  // have. As each child's last evaluation left them.
+  std::vector<int> conflict_child, conflict_first, conflict_second;
+  for (std::size_t child = 1; child < compiled.role_records.size(); ++child)
+    for (const auto& set : compiled.role_records[child].refused) if (!set.by_age) {
+      conflict_child.push_back(static_cast<int>(child));
+      conflict_first.push_back(set.first); conflict_second.push_back(set.second);
+    }
+  const DataFrame role_conflicts = DataFrame::create(
+    _["child"] = conflict_child, _["parent1"] = conflict_first, _["parent2"] = conflict_second);
+  const auto& compared = compiled.role_reconsidered;
+  const auto compared_column = [&](auto field) {
+    IntegerVector out(compared.size());
+    for (std::size_t i = 0; i < compared.size(); ++i) out[i] = compared[i].*field;
+    return out;
+  };
+  using Compared = pap_internal::role_groups::Reconsidered;
+  NumericVector compared_lead(compared.size());
+  for (std::size_t i = 0; i < compared.size(); ++i) compared_lead[i] = compared[i].lead_ln;
+  const DataFrame role_reconsidered = DataFrame::create(
+    _["round"] = compared_column(&Compared::round), _["child"] = compared_column(&Compared::child),
+    _["parent1"] = compared_column(&Compared::dam), _["parent2"] = compared_column(&Compared::sire),
+    _["rival1"] = compared_column(&Compared::rival_dam), _["rival2"] = compared_column(&Compared::rival_sire),
+    _["lead_ln"] = compared_lead, _["outcome"] = compared_column(&Compared::outcome));
+
   return List::create(
     _["pair_rescue"] = pair_rescue_output(compiled),
     _["raw_joint_census"] = raw_joint_output(compiled),
@@ -1169,6 +1225,8 @@ List search_rounds_cpp(SEXP compiled_sexp, List inputs) {
       _["dam_support_ln"] = wrap(skip_dam), _["sire_support_ln"] = wrap(skip_sire),
       _["full_relationship_ln"] = wrap(skip_relationship)),
     _["message_revision_history"] = publications,
+    _["role_conflicts"] = role_conflicts,
+    _["role_reconsidered"] = role_reconsidered,
     _["check_pedigree"] = checks,
     _["last_pass"] = last_result,
 

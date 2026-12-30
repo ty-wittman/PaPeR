@@ -5,6 +5,7 @@
 // This header has no likelihood factors, numerical plans, admissions, or
 // resource limits.
 #include "topology_templates.h"
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <limits>
@@ -26,6 +27,7 @@ struct TopologyNode {
   std::array<int, 2> parents;
   std::string label;
   int source_input_index;
+  bool either_role = false;   // a part of a model: a parent left out has an open role
 
   TopologyNode()
       : typed_id(0), observed(false), neutral_phi(false), has_birth(false),
@@ -47,6 +49,12 @@ struct Life {
   std::vector<std::pair<int, int>> sex_overrides;
   std::array<double, 2> min_age;
   std::array<double, 2> max_age;
+  // Individuals (typed IDs, ascending) whose role as a parent is open: only the
+  // looser of the two sexes' limits is certain for a birth of theirs.
+  std::vector<int> open_parents;
+  bool open_parent(int typed_id) const {
+    return std::binary_search(open_parents.begin(), open_parents.end(), typed_id);
+  }
 
   Life() : min_age{{0.0, 0.0}},
            max_age{{std::numeric_limits<double>::infinity(),

@@ -513,12 +513,12 @@ Plan plan_model(const ::relationship_topology::TopologyModel& source, const Fore
     if (c <= 0 || c > F.n || i == m.focal) continue;
     const int f = F.family_of[c];
     if (f < 0) continue;
-    bool same = true;
-    for (int s = 0; s < 2; ++s) {
-      const int p = node.parents[s], id = typed(p);
-      if (p >= 0 && id <= 0) { same = false; break; }      // latent parent
-      if ((s == 0 ? F.families[f].dam : F.families[f].sire) != id) { same = false; break; }
-    }
+    // The same two parents. The forest's columns are storage positions when
+    // neither sex is recorded, and may differ from this question's.
+    const auto& family = F.families[f];
+    const int first = typed(node.parents[0]), second = typed(node.parents[1]);
+    bool same = !(node.parents[0] >= 0 && first <= 0) && !(node.parents[1] >= 0 && second <= 0) &&  // no latent parent
+      ((first == family.dam && second == family.sire) || (first == family.sire && second == family.dam));
     if (same && !defer_cut_births) {
       const int e = ctx.child_edge(c);
       same = e >= 0 && F.edges[e].family == f;

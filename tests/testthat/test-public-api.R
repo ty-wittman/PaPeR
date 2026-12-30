@@ -60,7 +60,10 @@ test_that("both error models assign the toy parents and report one calibration r
   snp <- assign_parents(x$g, x$lh, control = list(frequencies = x$freqs,
                                                   error_model = "sequoia", Err = 0.001))
   for (ped in list(mh, snp)) {
-    expect_identical(names(ped), c("id", "dam", "sire"))
+    # The shape of a result does not depend on which sexes are recorded.
+    expect_identical(names(ped), c("id", "dam", "sire", "parent1_sex_unknown", "parent2_sex_unknown"))
+    expect_true(all(is.na(ped$parent1_sex_unknown), is.na(ped$parent2_sex_unknown)))
+    expect_identical(nrow(attr(ped, "inferred_sex")), 0L)
     expect_identical(ped$dam, c(NA, NA, "D", "D")); expect_identical(ped$sire, c(NA, NA, "S", "S"))
     expect_true(attr(ped, "converged"))
     cal <- attr(ped, "calibration")
@@ -122,7 +125,7 @@ test_that("every calibration search restarts from the original inputs", {
   pedigree <- data.frame(id = paste0("i", 1:10), dam = rep("d", 10), sire = rep("s", 10))
   env$.pap_search <- function(GenoM, LifeHistData, tables, settings, generation, progress = NULL) {
     calls[[length(calls) + 1L]] <<- list(tables = tables, settings = settings, generation = generation)
-    list(pedigree = pedigree, converged = TRUE, rounds = 1L, MaxMismatch = 5L, MaxMendelE = 5L,
+    list(pedigree = pedigree, stored = pedigree, converged = TRUE, rounds = 1L, MaxMismatch = 5L, MaxMendelE = 5L,
          graph_revision = 0L, focal_summaries = list(), complete_trio_record_state = NULL,
          unavailable = NULL, native_seconds = 0, checkpoint = list(compact = list(), input = list()))
   }
@@ -177,6 +180,45 @@ test_that("score_pedigree counts links and projects untyped true parents to none
   typed <- score_pedigree(ped, truth, typed_ids = c("D", "S", "A", "B"))
   expect_identical(typed$dam$false_positive_true_null, 1L)
   expect_identical(typed$dam$recall, 1)
+})
+
+test_that("score_pedigree scores who the parents are apart from which one is the mother", {
+  # A: both true parents, sexes unknown. B: true mother D in the father's column. C: true mother D, and X who is not a parent.
+  truth <- data.frame(id = c("D", "S", "X", "A", "B", "C"), dam = c(NA, NA, NA, "D", "D", "D"), sire = c(NA, NA, NA, "S", "S", NA))
+  ped <- data.frame(id = truth$id, dam = c(NA, NA, NA, NA, NA, "D"), sire = c(NA, NA, NA, NA, "D", "X"),
+    parent1_sex_unknown = c(NA, NA, NA, "D", NA, NA), parent2_sex_unknown = c(NA, NA, NA, "S", NA, NA))
+  z <- score_pedigree(ped, truth)
+  expect_identical(z$parents[c("assigned", "correct", "wrong", "missed")], list(assigned = 5L, correct = 4L, wrong = 1L, missed = 1L))
+  expect_identical(z$roles, list(right = 1L, wrong = 1L, open = 2L))
+  expect_identical(c(z$dam$correct, z$dam$missed, z$sire$wrong), c(1L, 2L, 2L))
+  # With every role in its column the parents' score is the two columns' together.
+  ped <- data.frame(id = truth$id, dam = truth$dam, sire = c(NA, NA, NA, "S", "X", NA))
+  z <- score_pedigree(ped, truth)
+  for (count in c("assigned", "correct", "wrong", "missed"))
+    expect_identical(z$parents[[count]], z$dam[[count]] + z$sire[[count]])
+  expect_identical(z$roles, list(right = 4L, wrong = 0L, open = 0L))
+})
+
+test_that("score_pedigree counts an individual named in two columns for one child once", {
+  # C is the child of X, its mother, and M, its father; Z is no parent of C.
+  truth <- data.frame(id = "C", dam = "X", sire = "M")
+  score <- function(dam = NA, sire = NA, unknown1 = NA, unknown2 = NA) {
+    z <- score_pedigree(data.frame(id = "C", dam = dam, sire = sire, parent1_sex_unknown = unknown1, parent2_sex_unknown = unknown2), truth)
+    c(unlist(z$parents[c("assigned", "correct", "wrong", "missed")]), unlist(z$roles))
+  }
+  expected <- function(assigned, correct, wrong, missed, right_role = 0L, wrong_role = 0L, open = 0L)
+    c(assigned = assigned, correct = correct, wrong = wrong, missed = missed, right = right_role, wrong = wrong_role, open = open)
+  check <- function(actual, expected, named) expect_identical(actual, expected, info = sprintf(paste(
+    "Rule: an individual counts once for a child, and a true parent nobody names is missed.",
+    "Individuals: C, child of X (mother) and M (father); Z, no parent. Named: %s.\nExpected: %s\nActual: %s"), named,
+    paste(names(expected), expected, collapse = ", "), paste(names(actual), actual, collapse = ", ")))
+  check(score(dam = "X", unknown1 = "X"), expected(1L, 1L, 0L, 1L, right_role = 1L), "X as mother and as a parent of unknown sex")
+  check(score(unknown1 = "X", unknown2 = "X"), expected(1L, 1L, 0L, 1L, open = 1L), "X in both unknown-sex columns")
+  check(score(sire = "X", unknown1 = "X"), expected(1L, 1L, 0L, 1L, wrong_role = 1L), "X as father and as a parent of unknown sex")
+  check(score(dam = "X", sire = "X"), expected(1L, 1L, 0L, 1L, wrong_role = 1L), "X as mother and as father")
+  check(score(dam = "Z", unknown1 = "Z"), expected(1L, 0L, 1L, 2L), "Z as mother and as a parent of unknown sex")
+  check(score(dam = "X", unknown1 = "X", unknown2 = "M"), expected(2L, 2L, 0L, 0L, right_role = 1L, open = 1L),
+    "X as mother and as a parent of unknown sex, beside M")
 })
 
 test_that("verbose mode reports each pass and search without changing the result", {

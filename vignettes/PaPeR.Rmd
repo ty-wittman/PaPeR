@@ -101,8 +101,10 @@ head(ped[!is.na(ped$dam), c("id", "dam", "sire", "LLRdam", "LLRsire",
 ```
 
 The output has one row per genotyped individual. `dam` and `sire` are `NA`
-where no genotyped parent was found. With `CalcLLR = TRUE` it also has
-Sequoia-style columns:
+where no genotyped parent was found. `parent1_sex_unknown` and
+`parent2_sex_unknown` name parents who were found but may be either the mother
+or the father; they are empty here because every sex is recorded (see "Parents
+of unknown sex" below). With `CalcLLR = TRUE` it also has Sequoia-style columns:
 
 - `LLRdam`, `LLRsire`: base-10 log-likelihood ratio of each assigned parent
   against the best non-parent relationship, with the other parent kept;
@@ -135,6 +137,27 @@ sapply(sc, function(x) unlist(x[c("assigned", "correct", "wrong", "missed")]))
 
 Every genotyped parent is found, and no parent is assigned where the true
 parent was not genotyped.
+
+## Parents of unknown sex
+
+A parent whose sex was never recorded is assigned like any other. PaPeR names
+that parent under `dam` or `sire` only when something says which: a mate whose
+sex is recorded, or the age limits (`MinAgeParent`, `MaxAgeParent`) when they
+differ between the sexes. Otherwise the parent is in `parent1_sex_unknown` or
+`parent2_sex_unknown`, and which of the two columns comes first means nothing.
+Here is the same data with half of the sexes removed:
+
+```{r unsexed, eval = FALSE}
+LH <- ex$LifeHistData
+set.seed(1)
+LH$Sex[sample(nrow(LH), nrow(LH) / 2)] <- NA
+ped_u <- assign_parents(ex$GenoM, LH, Dropout = 0.005, Foreign = 5e-4)
+head(attr(ped_u, "inferred_sex"))
+```
+
+`inferred_sex` has one row per parent of unrecorded sex: the role, what it
+rests on, and how many separate mates of recorded sex agree. A role that rests
+on one mate is only as good as that one link.
 
 ## SNP data
 
