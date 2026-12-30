@@ -11,11 +11,8 @@ inline bool run_log_program(const Plan& plan,const Program& compiled,const Fores
   const Program& P=compiled;const int G=L.G;
   std::vector<double>().swap(arena);
   // Unaries use the admitted workspace prefix, just as in double execution.
-  // Resource programs own only that prefix here; their intermediates are
-  // allocated once in the log value type below.
-  std::vector<double> exact_prefix(P.exact?P.arena-P.exact->arena:0);
-  if(!P.exact)arena.resize(P.arena);
-  double* storage=P.exact?exact_prefix.data():arena.data();
+  arena.resize(P.arena);
+  double* storage=arena.data();
   std::vector<double*> unary(plan.variables,nullptr);
   for(int v=0;v<plan.variables;++v)if(P.unary_offset[v]!=std::numeric_limits<std::size_t>::max()){
     unary[v]=storage+P.unary_offset[v];std::fill_n(unary[v],G,0.);
@@ -37,32 +34,7 @@ inline bool run_log_program(const Plan& plan,const Program& compiled,const Fores
       log_z+=x.scale;if(x.wide())logs[i]=x.log_cells.data();else inputs[i]=x.cells.data();
     }
   }
-  // Convert ordinary immutable sources once, rather than calling log at
-  // every contraction multiply. These copies are charged to the existing
-  // live workspace cap; skip a copy if it would exceed that cap.
-  std::size_t free=P.arena<plan.limits.cells()?plan.limits.cells()-P.arena:0;
-  std::vector<std::vector<double>> source_logs(P.audit_scopes.size());
-  for(std::size_t i=0;i<P.audit_scopes.size();++i)if(!logs[i]){
-    std::size_t count=1;for(int v:P.audit_scopes[i])count*=P.audit_domains[v];
-    if(count>free)continue;
-    const auto kind=P.slots[i].kind;auto& row=source_logs[i];row.resize(count);
-    for(std::size_t j=0;j<count;++j){double value;
-      if(kind==Program::PairingTable&&T.implicit)value=int(j%G)==(*L.lookup)[j/G];
-      else if(kind==Program::OneTable&&T.implicit)value=T.one_value(L,j);
-      else if(kind==Program::OneGameteTable){int b=T.partner[j];value=b<0?0.:(*L.p)[b];}
-      else value=inputs[i][j];
-      row[j]=std::log(value);
-    }
-    logs[i]=row.data();free-=count;
-  }
   if(!std::isfinite(log_z))return false;
-  if(P.exact){
-    // LogPositive contains one double, so this has exactly the admitted live
-    // workspace size. Release the old workspace before allocating its log view.
-    std::vector<double>().swap(arena);std::vector<LogPositive> work(P.exact->arena);
-    double value=0;bool ok=resource_plan::execute_precision<LogPositive>(*P.exact,L,T,inputs,work.data(),value,nullptr,&logs);
-    log_z+=value;return ok;
-  }
   // Generic instructions already encode indicator selections, axis strides
   // and retained outputs. Only multiplication/summation representation changes.
   auto read=[&](int id,std::size_t at){if(logs[id])return logs[id][at];
@@ -192,40 +164,6 @@ inline bool run_program(const Plan& plan, const Program& P, const Forest& F, con
     }
   }
   thread_local std::vector<std::size_t> index, assignment;
-  if(P.exact){
-    const auto start=std::chrono::steady_clock::now();resource_plan::RunStats stats;double value=0;
-    const std::size_t prefix=P.arena-P.exact->arena;
-    bool ok=resource_plan::execute(*P.exact,L,T,ptr,A+prefix,value,resource_audit().directory.empty()?nullptr:&stats);
-    // Retry the same certified instructions at extended precision when the
-    // double arithmetic cannot preserve positive entries. Release the reusable
-    // double arena before allocating the wider intermediates; immutable input
-    // factors remain external, with only its unary prefix copied. Charge both
-    // actual live allocation phases to the unchanged numerical storage limit.
-    std::vector<double> retry_unaries;
-    if(resource_audit().extended_precision&&!ok&&std::isnan(value)&&std::numeric_limits<long double>::max_exponent>std::numeric_limits<double>::max_exponent){
-      ++resource_audit().extended_attempts;
-      const auto cells=P.limits.cells();
-      const std::size_t wide_ratio=(sizeof(long double)+sizeof(double)-1)/sizeof(double);
-      if(prefix<=cells&&arena.capacity()<=cells-prefix&&P.exact->arena<=(cells-prefix)/wide_ratio){
-        resource_audit().extended_peak_bytes=std::max(resource_audit().extended_peak_bytes,
-          std::max((arena.capacity()+prefix)*sizeof(double),prefix*sizeof(double)+P.exact->arena*sizeof(long double)));
-        retry_unaries.assign(A,A+prefix);
-        for(std::size_t j=0;j<P.audit_scopes.size();++j)if(P.slots[j].kind==Program::UnaryTable)
-          ptr[j]=retry_unaries.data()+P.slots[j].offset;
-        std::vector<double>().swap(arena);
-        std::vector<long double> wide(P.exact->arena);
-        ok=resource_plan::execute_precision<long double>(*P.exact,L,T,ptr,wide.data(),value,resource_audit().directory.empty()?nullptr:&stats);
-        resource_audit().extended_successes+=ok;
-      }
-    }
-    log_z+=value;
-    if(!resource_audit().directory.empty()){
-      capture_resource_program(plan,P,L,T,pieces,audit_ptr.empty()?ptr:audit_ptr,audit_input_scale,log_z,nullptr);
-      std::ofstream receipt(resource_audit().directory+"/execution.tsv",std::ios::app);
-      receipt<<P.profile_identity<<'\t'<<P.k<<'\t'<<P.exact->condition<<'\t'<<std::setprecision(17)<<P.operations<<'\t'<<stats.multiplies<<'\t'<<stats.states<<'\t'<<P.arena*8<<'\t'<<std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count()<<'\t'<<ok<<'\t'<<stats.matrix_calls<<'\n';
-    }
-    return ok;
-  }
   for (const auto& step : P.steps) {
     const std::size_t n = step.inputs.size(), m = step.dims.size();
     double* out = A + step.offset;

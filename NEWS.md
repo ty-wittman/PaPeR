@@ -68,6 +68,11 @@ Changes to assignments:
   few chance matches. It is mostly false single parents that go. Final LLRs of
   parents whose closest rival is this one are lower.
 
+* A calculation over `memory_mib` or `work_millions` is counted as unavailable, as
+  the help says. It stopped `assign_parents()` and `calc_llr()` with an internal
+  error, which could happen where relatives have mated and a locus has twenty or
+  more alleles. A child whose likeliest parents cannot be compared gets no parent.
+
 Improvements:
 
 * `get_maybe_rel()` and `find_duplicates()` compute each pair of genotypes once

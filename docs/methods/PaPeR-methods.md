@@ -385,7 +385,7 @@ Everything stored (priors, emissions, transmission, messages) is a natural logar
 
 ### 6.6 Bounded work and memory
 
-Every program is checked against a memory and work budget before it runs: by default 64 MiB for any intermediate table and for the cumulative workspace, and $4\times10^8$ multiply-adds per single-locus evaluation. A question that exceeds either budget is reported as *unavailable* and treated as missing evidence, never as zero likelihood (Section 5.2). The budgets are generous. A table with three genotype axes reaches 64 MiB only at $G\approx 203$ ($k\approx 19$ alleles), far above the 3–8 alleles per locus of the example data.
+Every program is checked against a memory and work budget before it runs: by default 64 MiB for any intermediate table and for the cumulative workspace, and $4\times10^8$ multiply-adds per single-locus evaluation. A question that exceeds either budget is reported as *unavailable* and treated as missing evidence, never as zero likelihood (Section 5.2). The budgets are generous. A table with three genotype axes reaches 64 MiB only at $G\approx 203$ ($k\approx 19$ alleles), far above the 3–8 alleles per locus of the example data. Matings between close relatives need more genotypes held at once: in a family with two generations of brother–sister matings, one locus with 24 alleles is over the default work budget. A set of parents whose comparison is unavailable cannot be assigned, but it remains a competitor, and no lead over it can be computed. Nobody else is then assigned in its place.
 
 ### 6.7 Reuse across candidates, visits and rounds
 

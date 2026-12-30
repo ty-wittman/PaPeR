@@ -72,8 +72,6 @@ void build_transmission(const LocusView& L, Transmission& T, bool implicit ) {
   const auto& t = *L.t; const auto& lookup = *L.lookup; const auto& p = *L.p;
   const std::size_t g = static_cast<std::size_t>(G);
   T.implicit = implicit;
-  T.two_support=sparse_gametes(L,T.sparse_allele,T.sparse_weight);
-  if(T.two_support)for(double w:T.sparse_weight)if(!std::isfinite(w)||w<0)T.two_support=false;
   T.alleles.assign(G, {{-1,-1}});
   for (int a=0;a<k;++a) for(int b=a;b<k;++b) T.alleles[lookup[a+k*b]]={{a,b}};
   T.pairing.clear(); T.one.clear();
@@ -267,8 +265,6 @@ std::vector<long long> plan_key(const Plan& p, std::size_t* cyclic_plans ) {
   for (int v = 0; v < p.retained && v < V; ++v) k.push_back(label[v]);
   if(p.limits.total_work_limit)k.insert(k.end(),{-70015,1});
   if(p.limits.s37_refusal_repair)k.insert(k.end(),{-70010,1});
-  if(p.limits.resource_planning){k.push_back(-70001);k.push_back(1);}
-  if(p.limits.resource_min_alleles!=20){k.push_back(-70003);k.push_back(p.limits.resource_min_alleles);}
   if(p.ancestral)k.insert(k.end(),{-70009,1});
   if(p.barren_prior_normalizers||p.barren_population_normalizers)k.insert(k.end(),{-70014,p.barren_prior_normalizers,p.barren_population_normalizers});
   if(p.local_family_pairs)k.insert(k.end(),{-70006,1});
@@ -387,8 +383,6 @@ Plan finish_plan(Plan plan,const std::vector<long long>& name,int count,
     for (const auto& t : terms) { key.push_back(-1); key.insert(key.end(), t.begin(), t.end()); }
     if(limits.total_work_limit)key.insert(key.end(),{-70015,1});
     if(limits.s37_refusal_repair)key.insert(key.end(),{-70010,1});
-    if(limits.resource_planning){key.push_back(-70001);key.push_back(1);}
-    if(limits.resource_min_alleles!=20){key.push_back(-70003);key.push_back(limits.resource_min_alleles);}
     assign_gametes(sub, static_cast<int>(local_var.size()));
     sub.ready = true;
     Plan::PieceRef ref;
@@ -697,7 +691,9 @@ Plan plan_model(const ::relationship_topology::TopologyModel& source, const Fore
     split,max_touch,focal_var);
 }
 
-std::shared_ptr<const Program> compile_scalar_program(const Plan& plan, int G, int k) {
+// A calculation above the limits comes back with `ready` false and its reason
+// in `refusal`: it is counted as unavailable and never valued.
+std::shared_ptr<const Program> compile_program(const Plan& plan, int G, int k) {
   auto out = std::make_shared<Program>();
   Program& P = *out;
   plan.limits.validate();P.limits=plan.limits;P.G = G; P.k = k;P.model_variables=plan.variables;P.model_births=int(plan.births.size());P.model_pieces=int(plan.pieces.size());P.retained_axes=plan.retained;
@@ -753,16 +749,7 @@ std::shared_ptr<const Program> compile_scalar_program(const Plan& plan, int G, i
   std::vector<unsigned char> covered(V, 0);
   for (const auto& sc : scope) for (int v : sc) covered[v] = 1;
   for (int v = plan.retained; v < V; ++v) if (!covered[v]&&std::find(excluded_axes.begin(),excluded_axes.end(),v)==excluded_axes.end()) P.log_uncovered += std::log(static_cast<double>(dom[v]));
-  const std::size_t original_scope_count=scope.size();
-  auto finish=[&]() -> std::shared_ptr<const Program> {
-    // Preserve original factors only when a refused program needs a bounded
-    // exact retry. Already admitted plans retain their existing metadata cost.
-    if(!P.ready&&P.audit_scopes.empty()) {
-      P.audit_scopes.assign(scope.begin(),scope.begin()+original_scope_count);P.audit_domains=dom;
-    }
-    return out;
-  };
-  if(!resource_audit().directory.empty()||plan.limits.resource_planning){P.audit_scopes=scope;P.audit_domains=dom;}
+  if(!resource_audit().directory.empty()){P.audit_scopes=scope;P.audit_domains=dom;}
   const int R = plan.retained;
   auto resource_step = [&](const Program::Step& step, const std::vector<int>& axes, double cells, int select) {
     P.resource_step=int(P.steps.size());P.eliminated_dim=step.dim;P.input_count=int(step.inputs.size());
@@ -885,9 +872,9 @@ std::shared_ptr<const Program> compile_scalar_program(const Plan& plan, int G, i
     if(work_used>work_cap){
       const auto before=P.steps.size();if(plan.limits.s37_refusal_repair)coalesce_inputs(bucket[at]);
       if(P.steps.size()!=before){--at;continue;}
-      P.refusal=(modern||plan.limits.total_work_limit)?plan.limits.work_reason():"elimination work exceeds 400M operations";return finish();
+      P.refusal=(modern||plan.limits.total_work_limit)?plan.limits.work_reason():"elimination work exceeds 400M operations";return out;
     }
-    if(memory_refused())return finish();
+    if(memory_refused())return out;
     step.cells = static_cast<std::size_t>(cells);
     step.axis0.assign(n, 0); step.strides.assign(n * m, 0);
     for (std::size_t i = 0; i < n; ++i) {
@@ -902,9 +889,9 @@ std::shared_ptr<const Program> compile_scalar_program(const Plan& plan, int G, i
     // Pairing reductions select one Mendelian-compatible term. Charge the
     // compiled work, rather than a dense sum that will never be executed.
     resource_step(step,joint,cells,step.select);
-    if(plan.high_allele_programs && k>9 && work>plan.limits.work()){P.refusal=plan.limits.work_reason();return finish();}
+    if(plan.high_allele_programs && k>9 && work>plan.limits.work()){P.refusal=plan.limits.work_reason();return out;}
     P.operations += work;
-    if(!plan.limits.live_arena && (step.cells>plan.limits.cells() || P.arena>plan.limits.cells()-step.cells)){P.refusal=plan.limits.arena_reason();return finish();}
+    if(!plan.limits.live_arena && (step.cells>plan.limits.cells() || P.arena>plan.limits.cells()-step.cells)){P.refusal=plan.limits.arena_reason();return out;}
     if(step.cells>std::numeric_limits<std::size_t>::max()-P.arena)throw std::overflow_error("program arena offsets overflow");
     step.offset = P.arena; P.arena += step.cells;
     step.out = static_cast<int>(P.slots.size());
@@ -923,8 +910,8 @@ std::shared_ptr<const Program> compile_scalar_program(const Plan& plan, int G, i
     for (int v = 0; v < R; ++v) { step.dims.push_back(dom[v]); cells *= dom[v]; }
     std::vector<int> retained_axes(R);std::iota(retained_axes.begin(),retained_axes.end(),0);
     resource_step(step,retained_axes,cells,-1);
-    if(memory_refused())return finish();
-    if((plan.limits.total_work_limit?P.required_operations:P.step_work)>plan.limits.work()){P.refusal=plan.limits.work_reason();return finish();}
+    if(memory_refused())return out;
+    if((plan.limits.total_work_limit?P.required_operations:P.step_work)>plan.limits.work()){P.refusal=plan.limits.work_reason();return out;}
     step.cells = static_cast<std::size_t>(cells);
     P.operations += cells * n;
     step.axis0.assign(n, 0); step.strides.assign(n * m, 0);
@@ -932,7 +919,7 @@ std::shared_ptr<const Program> compile_scalar_program(const Plan& plan, int G, i
       std::size_t stride = 1;
       for (int v : scope[kept[i]]) { step.strides[i * m + v] = stride; stride *= dom[v]; }
     }
-    if(!plan.limits.live_arena && (step.cells>plan.limits.cells() || P.arena>plan.limits.cells()-step.cells)){P.refusal=plan.limits.arena_reason();return finish();}
+    if(!plan.limits.live_arena && (step.cells>plan.limits.cells() || P.arena>plan.limits.cells()-step.cells)){P.refusal=plan.limits.arena_reason();return out;}
     if(step.cells>std::numeric_limits<std::size_t>::max()-P.arena)throw std::overflow_error("program arena offsets overflow");
     step.offset = P.arena; P.arena += step.cells;
     step.out = static_cast<int>(P.slots.size());
@@ -959,50 +946,12 @@ std::shared_ptr<const Program> compile_scalar_program(const Plan& plan, int G, i
         for(int i=0;i<=at;++i)P.required_arena=std::max(P.required_arena,double(P.steps[i].offset)+P.steps[i].cells);
         for(auto offset:P.unary_offset)if(offset!=npos)P.required_arena=std::max(P.required_arena,double(offset)+G);
       } else P.required_arena=P.arena;
-      return finish();
+      return out;
     }
   }
-  if(plan.limits.total_work_limit&&P.operations>plan.limits.work()){P.refusal=plan.limits.work_reason();return finish();}
+  if(plan.limits.total_work_limit&&P.operations>plan.limits.work()){P.refusal=plan.limits.work_reason();return out;}
   P.ready = true;P.profile_identity=program_profile_identity(P);
-  return finish();
-}
-
-std::shared_ptr<const Program> compile_program(const Plan& plan,int G,int k){
-  auto scalar=compile_scalar_program(plan,G,k);
-  if(scalar->ready||plan.retained)return scalar;
-  std::shared_ptr<resource_plan::Execution> selected;resource_plan::SearchBudget search_effort;
-  if(plan.limits.resource_planning&&k>=plan.limits.resource_min_alleles) {
-    const auto started=std::chrono::steady_clock::now();
-    selected=resource_plan::plan(*scalar,scalar->audit_scopes,scalar->audit_domains,&search_effort);
-    if(program_cache_census_enabled()){program_cache_census()[9]+=std::chrono::duration<double>(std::chrono::steady_clock::now()-started).count();++program_cache_census()[10];}
-  } else if(plan.limits.s37_refusal_repair) {
-    // A previously refused scalar question may use the established exact
-    // backend at any allele count when its actual work/storage fit. Bound
-    // automatic preparation by 32,768 states and a 64-state beam, and do not
-    // launch a per-genotype conditioned search from the default path.
-    std::vector<resource_plan::Factor> factors;
-    for(std::size_t j=0;j<scalar->audit_scopes.size();++j)
-      factors.push_back({scalar->slots[j].kind,int(j),scalar->audit_scopes[j]});
-    selected=resource_plan::search(factors,scalar->audit_domains,G,k,plan.limits,-1,32768,64);
-  }
-  if(!selected){
-    if(search_effort.capped){auto refused=std::make_shared<Program>(*scalar);
-      refused->search_capped=true;refused->search_attempts=search_effort.attempts;
-      refused->refusal="exact resource-plan search effort cap reached";return refused;}
-    return scalar;
-  }
-  auto result=std::make_shared<Program>(*scalar);auto& p=*result;
-  p.slots.resize(p.audit_scopes.size());p.steps.clear();p.scalars.clear();
-  p.arena=0;for(auto& slot:p.slots)if(slot.kind==Program::UnaryTable){slot.offset=p.arena;p.unary_offset[slot.index]=p.arena;p.arena+=G;}
-  if(p.arena>plan.limits.cells()||selected->arena>plan.limits.cells()-p.arena)return scalar;
-  p.search_capped=search_effort.capped;p.search_attempts=search_effort.attempts;
-  p.arena+=selected->arena;p.operations=selected->work;p.exact=std::move(selected);p.ready=true;p.refusal=nullptr;
-  p.resource_step=-1;p.output_dims.clear();p.required_cells=p.required_arena=p.step_work=p.required_operations=0;
-  p.profile_identity=program_profile_identity(p);p.profile_identity=mix_hash(p.profile_identity,0x52504c414e303031ULL);
-  p.profile_identity=mix_hash(p.profile_identity,p.exact->condition);
-  for(const auto& f:p.exact->factors){p.profile_identity=mix_hash(p.profile_identity,f.kind);for(int v:f.scope)p.profile_identity=mix_hash(p.profile_identity,v);p.profile_identity=mix_hash(p.profile_identity,-1);}
-  for(const auto& s:p.exact->steps){for(int v:{s.op,s.variable,s.auxiliary,s.parent,s.select})p.profile_identity=mix_hash(p.profile_identity,v);for(int id:s.inputs)p.profile_identity=mix_hash(p.profile_identity,id);p.profile_identity=mix_hash(p.profile_identity,-1);}
-  return result;
+  return out;
 }
 
 std::vector<int> plan_shape(const Plan& plan, int G, int k) {
@@ -1018,8 +967,6 @@ std::vector<int> plan_shape(const Plan& plan, int G, int k) {
   if(plan.limits.domain_order)key.insert(key.end(),{-70012,1});
   if(plan.limits.contraction_log_retry)key.insert(key.end(),{-70013,1});
   if(plan.limits.s37_refusal_repair)key.insert(key.end(),{-70010,1});
-  if(plan.limits.resource_planning){key.push_back(-70001);key.push_back(1);}
-  if(plan.limits.resource_min_alleles!=20){key.push_back(-70003);key.push_back(plan.limits.resource_min_alleles);}
   for(std::size_t n=0;n<plan.births.size();++n)if(plan.births[n].excluded_brood)key.insert(key.end(),{-70008,int(n)});
   return key;
 }
@@ -1048,7 +995,7 @@ bool& reversible_keys() { thread_local bool enabled = false; return enabled; }
 
 bool& program_registry_enabled() { thread_local bool enabled = true; return enabled; }
 
-std::array<double,12>& program_cache_census(){thread_local std::array<double,12> x{};return x;}
+std::array<double,9>& program_cache_census(){thread_local std::array<double,9> x{};return x;}
 
 bool& program_cache_census_enabled(){thread_local bool on=false;return on;}
 
@@ -1073,10 +1020,9 @@ const Program& program_for(const Plan& plan, int G, int k) {
     auto hit = registry.lookup(key);
     if (hit) { p = std::move(hit);if(audit){++program_cache_census()[2];program_cache_census()[7]+=spent();}return *p; }
   }
-  const double search_before=program_cache_census()[9];
   p = compile_program(plan, G, k);
   if(audit){++program_cache_census()[3];program_cache_census()[4]+=!p->ready;const double seconds=spent();program_cache_census()[8]+=seconds;
-    if(!program_cache_trace().empty()){std::ofstream out(program_cache_trace(),std::ios::app);out<<G<<'\t'<<k<<'\t'<<plan.variables<<'\t'<<plan.retained<<'\t'<<p->ready<<'\t'<<std::setprecision(17)<<seconds<<'\t'<<program_cache_census()[9]-search_before<<'\t';for(int x:key)out<<x<<',';out<<'\n';}}
+    if(!program_cache_trace().empty()){std::ofstream out(program_cache_trace(),std::ios::app);out<<G<<'\t'<<k<<'\t'<<plan.variables<<'\t'<<plan.retained<<'\t'<<p->ready<<'\t'<<std::setprecision(17)<<seconds<<'\t';for(int x:key)out<<x<<',';out<<'\n';}}
   if(!program_registry_enabled())return *p;
   const auto clears=registry.clearings;
   registry.insert(std::move(key), p);
