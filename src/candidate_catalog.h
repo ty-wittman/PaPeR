@@ -34,6 +34,20 @@ inline const t::full_catalog::Definition& reverse_po_definition(){
   "PO",false,true,true,{{"A",{{"B","Q"}}}}};
  return definition;
 }
+// The candidate is a third-degree relative of the child on the tested side, by
+// whatever path. The relationships with a stated path run through the
+// candidate's own parents. Once those are assigned, they say nothing about a
+// cousin, or an aunt or uncle through nobody assigned; this one does. It is
+// written as a great-grandparent, who shares as much with the child. The path
+// is not known, so neither are the ages and sexes along it: they rule nothing
+// out. Its code is the last of the ordinary gap.
+inline constexpr int third_degree_code=27;
+inline const t::full_catalog::Definition& third_degree_definition(){
+ static const t::full_catalog::Definition definition{
+  "THIRD_DEGREE",false,true,false,
+  {{"A",{{"P","R"}}},{"P",{{"Q","S"}}},{"Q",{{"B","T"}}}}};
+ return definition;
+}
 // Bind only ancestor roles visited by registered motifs. Parent-slot variants
 // require both source sides; unbound roles remain latent in the motif builder.
 template<class Parent> inline std::set<int> registered_ancestors_by(Parent source_parent,const std::set<int>& endpoints){ pap_internal::removed_path("registered_ancestors_by"); }
@@ -265,6 +279,9 @@ struct Visit {
   ++models_built;
   if(code==25||code==26)return t::full_catalog::detail::build(
    input,reverse_po_definition(),true,unsigned(code-25),code,source).topology;
+  if(code==third_degree_code){t::Input ageless=input;ageless.life=nullptr;
+   return t::full_catalog::detail::build(ageless,third_degree_definition(),false,
+    unsigned(input.proposed_parent_side-1),code).topology;}
   if(code>=28){auto it=variants.find(code);if(it==variants.end())throw std::invalid_argument("unknown integer full hypothesis");
    const auto& v=it->second;return t::full_catalog::detail::build(input,full[v.definition],v.reverse,v.bits,v.order,source,parentless_hspo).topology;}
   if(code<0||code>=int(simple.size()))throw std::invalid_argument("unknown integer ordinary hypothesis");

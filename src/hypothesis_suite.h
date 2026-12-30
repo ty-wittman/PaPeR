@@ -20,8 +20,9 @@ inline const char* name(Suite suite) {
 inline bool contains(Suite suite,int code) {
   if(code>=0&&code<=24)return true;
   if(suite==Suite::Legacy)return code>=28&&code<=211;
-  // Reserved ordinary-code gap: focal is dam/sire of the candidate.
-  if(suite==Suite::S7)return code==25||code==26;
+  // Reserved ordinary-code gap: focal is dam/sire of the candidate, or the
+  // candidate is a third-degree relative by whatever path.
+  if(suite==Suite::S7)return code>=25&&code<=27;
   if((code>=28&&code<=31)||(code>=36&&code<=43))return true;
   if(suite==Suite::S37&&code>=212&&code<=219)return true;
   return suite==Suite::S45&&code>=172&&code<=179;

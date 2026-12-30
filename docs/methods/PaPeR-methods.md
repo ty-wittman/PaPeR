@@ -270,7 +270,7 @@ Three outcomes are distinguished, and never confused:
 
 ### 5.3 Rival relationships as explicit pedigrees
 
-The relationship test asks whether a candidate is really a parent of the focal individual, or some other relative that would explain the same genetic similarity. Each alternative is written as its own small pedigree, with latent individuals where the relationship needs an unobserved ancestor, and scored on exactly the same observed individuals as the parent hypothesis (Figure 4). The default suite, S7, has the parent hypothesis plus seven kinds of rival, which come to 26 oriented pedigrees:
+The relationship test asks whether a candidate is really a parent of the focal individual, or some other relative that would explain the same genetic similarity. Each alternative is written as its own small pedigree, with latent individuals where the relationship needs an unobserved ancestor, and scored on exactly the same observed individuals as the parent hypothesis (Figure 4). The default suite, S7, has the parent hypothesis plus eight kinds of rival, which come to 27 oriented pedigrees:
 
 | Rival | Pedigrees | Structure |
 |-------------|-----|--------------------------------------|
@@ -281,6 +281,9 @@ The relationship test asks whether a candidate is really a parent of the focal i
 | Full avuncular (FA) | 4 | The candidate is a full sibling of one of the focal individual's parents, or the reverse. |
 | Half avuncular (HA) | 8 | The same with one shared grandparent. |
 | Offspring (reverse PO) | 2 | The focal individual is the candidate's parent. |
+| Third degree, any path | 1 | The candidate is a third-degree relative on the tested side, written as a great-grandparent. |
+
+The last rival has no stated path. The sibling and avuncular rivals run through the candidate's own parents. Once those are assigned, their genotypes account for what the candidate shares through them, and these rivals say little more than "unrelated" about a relative who is connected in some other way, such as a first cousin. Such a relative could then lead every rival on a few chance matches. A great-grandparent has the same gene-sharing probabilities as any other non-inbred third-degree relative ($k_1=1/4$, $k_0=3/4$). Because the path is unknown, ages and sexes along it exclude nothing.
 
 Rivals are built by a small rule set that creates latent founders for empty parent slots, merges slots that a relationship shares, and forbids coincidences that would change the relationship. A rival whose latent individuals could not exist is *inapplicable* and does not compete. That covers rivals with impossible ages (solved by Bellman–Ford on the difference constraints of Section 7.3), contradictory sexes, or directed cycles. Latent founders that only transmit one gamete are replaced by population gametes before compilation. Two experimental suites, S37 and S45, add compound relationships such as "half sibling and parent", for inbred pedigrees.
 
@@ -293,8 +296,8 @@ $$
 summed over loci within each hypothesis before the maximum is taken.
 
 <figure>
-<img src="figures/fig4-rivals.svg" alt="The parent hypothesis and the seven kinds of rival relationship in the default suite" />
-<figcaption><strong>Figure 4.</strong> The parent hypothesis (PO) and the seven kinds of rival in the default S7 suite, drawn for a focal individual F and a candidate dam C. Dashed outlines are latent (unobserved) individuals created by the hypothesis. Each panel shows one orientation; the grandparent, avuncular and half-sibling rivals also have mirrored and reversed forms, 26 pedigrees in all. Every hypothesis is scored on the same observed individuals, so the differences in log-likelihood are likelihood ratios.</figcaption>
+<img src="figures/fig4-rivals.svg" alt="The parent hypothesis and the seven kinds of rival with a stated path in the default suite" />
+<figcaption><strong>Figure 4.</strong> The parent hypothesis (PO) and the seven kinds of rival with a stated path in the default S7 suite, drawn for a focal individual F and a candidate dam C. Dashed outlines are latent (unobserved) individuals created by the hypothesis. Each panel shows one orientation; the grandparent, avuncular and half-sibling rivals also have mirrored and reversed forms, 26 pedigrees in all. The eighth rival, a third-degree relative by any path, is not drawn. Every hypothesis is scored on the same observed individuals, so the differences in log-likelihood are likelihood ratios.</figcaption>
 </figure>
 
 ### 5.4 Summing over loci

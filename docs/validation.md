@@ -172,6 +172,28 @@ Of the 66 wrong parents withdrawn, 53 belonged to children with at least one
 genotyped true parent. On the 25 other datasets three children changed: one wrong parent (a grandparent)
 and two true parents were withdrawn. The results on `pap_example` are unchanged.
 
+**A third-degree relative by any path.** A parent now also has to lead a
+relative as close as a first cousin, connected in whatever way. A planted family
+shows the gap: a candidate whose own parents are assigned leads every
+relationship with a stated path on a few chance matches, but not a third-degree
+relative (`tests/testthat/test-a-parent-must-also-lead-a-third-degree-relative-by-any-path.R`).
+
+Over 39 simulated datasets (the ones above, and four with uncertain birth years,
+one of them with age limits that differ between the sexes), three children
+changed:
+
+| Child in | Withdrawn | Relationship | Genotyped true parents |
+|---|---|---|---|
+| a 100-SNP panel, 35% ungenotyped | a wrong parent | none of the close ones | none |
+| a 50-SNP panel, 35% ungenotyped | a wrong parent | half aunt or uncle | none |
+| an inbred population, 50 microhaplotypes | a true parent | parent | that one |
+
+Nobody was added. Wrong parents fall from 201 to 199 of about 18,100 named, and
+true ones from 17,911 to 17,910. The rule is meant for one kind of error, a
+single parent who is a distant relative; these datasets hold few of them. Final
+LLRs fall by up to 4 where the new relationship is the closest rival. Results on
+`pap_example` are unchanged apart from such LLRs.
+
 ## Blind test sets
 
 Three rounds of blind tests were run with the truth sealed before any run and

@@ -61,6 +61,12 @@ Changes to assignments:
   comparison, so a parent that fitted worse could be assigned. If only one parent
   of a pair is contested, the other is still assigned. A few true parents are
   left out as well.
+* A parent now also has to lead, by `Tassign`, a third-degree relative of the
+  individual by whatever path, such as a first cousin. The half siblings, aunts
+  and uncles a parent is compared with run through the candidate's own parents;
+  once those were assigned, a more distant relative could become a parent on a
+  few chance matches. It is mostly false single parents that go. Final LLRs of
+  parents whose closest rival is this one are lower.
 
 Improvements:
 

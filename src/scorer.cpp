@@ -779,8 +779,10 @@ struct LiveCoordinator:pap_internal::native_demand::LiveScorer {
     if(m.topology.ready()){d.compiled_index=extra->compiled.models.size();extra->compiled_to_member.push_back(extra->members.size());extra->compiled.models.push_back(std::move(m));}
     extra->members.push_back(std::move(d));
    };
-   if(hypothesis_suite==pap_internal::hypothesis_suite::Suite::S7)
+   if(hypothesis_suite==pap_internal::hypothesis_suite::Suite::S7){
     for(int code:{25,26})append(code,pap_internal::candidate_catalog::reverse_po_definition(),true,unsigned(code-25));
+    append(pap_internal::candidate_catalog::third_degree_code,pap_internal::candidate_catalog::third_degree_definition(),false,unsigned(tags.side-1));
+   }
    for(const auto& [code,v]:visit.variants)if(pap_internal::hypothesis_suite::contains(hypothesis_suite,code))
     append(code,visit.full.at(v.definition),v.reverse,v.bits);
    // Rivals of an open role group, read in its other arrangement.
