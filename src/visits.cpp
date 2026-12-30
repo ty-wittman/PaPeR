@@ -657,7 +657,7 @@ List run_visits(
       engine_stop("whole-pass candidate arrays omitted the current parent configuration");
     const auto diagnostics_started = input.bounded_kernel_profile ?
       std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point();
-    compute_diagnostics(input, current_index, configurations,
+    compute_diagnostics(input, state.roles, current_index, configurations,
       nullptr,
       nullptr);
 

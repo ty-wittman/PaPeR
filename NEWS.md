@@ -55,6 +55,12 @@ Changes to assignments:
     and `score_pedigree()` also returns `parents` (was the right individual
     named?) and `roles`.
   - With every sex recorded, results do not change.
+* `assign_parents()` names fewer false parents when markers are few. A parent now
+  also has to lead, by `margin`, a candidate for the same place whose own
+  evidence is too weak to assign it; such a candidate used to be left out of the
+  comparison, so a parent that fitted worse could be assigned. If only one parent
+  of a pair is contested, the other is still assigned. A few true parents are
+  left out as well.
 
 Improvements:
 

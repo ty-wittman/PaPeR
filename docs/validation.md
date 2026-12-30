@@ -147,6 +147,31 @@ of one sex can be a rival pair that a recorded sex would rule out, and a false
 pair can put a true mother and father on the same side, so that the true pair is
 refused and listed in `role_conflicts`. One parent there has the wrong role.
 
+**Candidates too weak to be assigned.** A candidate that fits the child better
+than the leader, but fails its own tests, now keeps a worse one out of its
+place. The rule matters when markers are few. Ten weak panels (50 to 80 SNPs,
+80 founders, 450 further individuals over five birth years, 35% ungenotyped; two
+of them with half the sexes hidden):
+
+| | True parents named | Wrong parents named |
+|---|---|---|
+| before | 3,192 | 235 |
+| now | 3,170 | 170 |
+
+So one true parent is lost for every three errors removed. By relationship to
+the child, the parents that changed are:
+
+| | Withdrawn | Added |
+|---|---|---|
+| true parent | 25 | 3 |
+| grandparent | 32 | 1 |
+| aunt or uncle, or half sibling | 11 | 0 |
+| other or unrelated | 23 | 0 |
+
+Of the 66 wrong parents withdrawn, 53 belonged to children with at least one
+genotyped true parent. On the 25 other datasets three children changed: one wrong parent (a grandparent)
+and two true parents were withdrawn. The results on `pap_example` are unchanged.
+
 ## Blind test sets
 
 Three rounds of blind tests were run with the truth sealed before any run and

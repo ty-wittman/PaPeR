@@ -26,7 +26,11 @@ pap_control(control = list())
     default the allele frequencies.}
   \item{\code{Tassign}}{minimum base-10 LLR to assign a parent (0.5).}
   \item{\code{margin}}{base-10 identity gap required over the best
-    configuration with different parents (0.5).}
+    configuration with different parents (0.5). A candidate whose own
+    evidence is too weak to assign it still counts for the place it could
+    take, unless another relationship explains it more than 100 times
+    better than parenthood, or it fits just as well as the individual's
+    own offspring.}
   \item{\code{Tfilter}}{pedigree-free parent-offspring versus unrelated
     screen, base 10 (-2); \code{-Inf} disables it.}
   \item{\code{prescreen_K}, \code{prescreen_margin_ln}}{support-only

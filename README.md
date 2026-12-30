@@ -45,7 +45,7 @@ what differs.
   pedigree, marker statistics, and LLRs for any fixed pedigree.
 - **Native core.** C++20 through Rcpp. The 595-individual example below,
   with 100 microhaplotypes, runs in about a minute on one CPU core.
-- **Tested.** About 3,900 unit-test expectations. They include exact checks
+- **Tested.** About 4,600 unit-test expectations. They include exact checks
   against brute-force genotype enumeration on small pedigrees, and an
   optional cross-check against the relationship likelihoods of
   [CKMRsim](https://github.com/eriqande/CKMRsim).
