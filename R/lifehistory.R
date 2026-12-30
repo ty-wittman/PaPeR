@@ -8,17 +8,37 @@
   blank | (is.finite(y) & y == floor(y))
 }
 
-# IDs as text. as.character() writes the number 100000 as "1e+05", which matches
-# no "100000"; whole numbers are written out in full, unless the short form is
-# itself one of the known IDs (row names made from the same numbers).
-.id_text <- function(x, known = NULL) {
-  out <- as.character(x)
-  if (is.factor(x) || !is.numeric(x)) return(out)
-  whole <- which(is.finite(x) & x == floor(x))
-  full <- sprintf("%.0f", as.numeric(x[whole]))
-  use <- full != out[whole] & !out[whole] %in% known
-  out[whole[use]] <- full[use]
-  out
+# IDs as text. A character ID is only itself: "1e+05" and "100000" are two
+# individuals. A number has no spelling of its own, so it takes the one in use:
+# the first set of known character IDs that holds either spelling decides, the
+# full one ("100000") before the short one ("1e+05", which row names made from
+# numbers can have). Without a known spelling it is written in full. Nothing
+# here depends on options(scipen), as as.character() does.
+.id_text <- function(x, ...) {
+  if (is.object(x) || !is.numeric(x)) return(as.character(x))
+  x <- as.numeric(x)  # format() has no scientific form for integers
+  value <- unique(x[!is.na(x)])
+  spell <- function(scientific) vapply(value, function(v)
+    format(v, scientific = scientific, digits = 15L, trim = TRUE,
+           decimal.mark = "."), character(1))
+  full <- spell(FALSE); short <- spell(TRUE)
+  whole <- is.finite(value) & value == floor(value)
+  full[whole] <- sprintf("%.0f", value[whole])
+  text <- rep(NA_character_, length(value))
+  for (known in list(...)) {
+    open <- is.na(text)
+    text[open & full %in% known] <- full[open & full %in% known]
+    open <- is.na(text)
+    text[open & short %in% known] <- short[open & short %in% known]
+  }
+  text[is.na(text)] <- full[is.na(text)]
+  text[match(x, value)]
+}
+
+# The IDs that are written as text, in the columns of a pedigree or in a vector.
+.written_ids <- function(...) {
+  text <- lapply(list(...), function(x) if (is.numeric(x) && !is.object(x)) NULL else as.character(x))
+  unique(unlist(text, use.names = FALSE))
 }
 
 #' Validate and normalize life-history data

@@ -26,7 +26,8 @@ Bug fixes:
 * `get_maybe_rel()` row names run from 1.
 * Numeric IDs such as 100000 were read as `"1e+05"`. `assign_parents()` then
   stopped with a missing birth year, and `score_pedigree()` counted correct
-  parents as wrong.
+  parents as wrong. Numbers now match the spelling used elsewhere, in either
+  column and under any `options(scipen)`; IDs that differ as text stay distinct.
 * One age bound with a name, such as `MaxAgeParent = c(dam = 6)`, was used for
   both parents. It is now refused.
 * Text that is not a number in `BirthYear`, `BY.min`, `BY.max` or `Year.last` is

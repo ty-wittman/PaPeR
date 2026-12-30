@@ -130,6 +130,9 @@ test_that("numeric IDs are read in full", {
   expect_identical(.id_text(factor("100000")), "100000")
   # Row names made from the same numbers keep the short form.
   expect_identical(.id_text(100000, "1e+05"), "1e+05")
+  # A number never merges two individuals: the full spelling is its own.
+  expect_identical(.id_text(100000, c("1e+05", "100000")), "100000")
+  expect_identical(.id_text(c("1e+05", "100000")), c("1e+05", "100000"))
   lh <- data.frame(ID = c(100000, 100001), Sex = 1:2, BirthYear = 2001:2002)
   expect_identical(.normalize_life_history(lh, c("100001", "100000"))$BirthYear, 2002:2001)
   expect_identical(.normalize_life_history(lh, c("100001", "1e+05"))$BirthYear, 2002:2001)
@@ -160,4 +163,43 @@ test_that("an individual cannot stand twice in one question or one pedigree", {
   ped <- data.frame(id = c("a", "b", "b"), dam = NA, sire = NA)
   expect_error(score_pedigree(ped, ped[1:2, ]), "inferred lists an individual more than once: b")
   expect_error(score_pedigree(ped[1:2, ], ped), "truth lists an individual more than once: b")
+})
+
+test_that("number and text IDs match in either column, whatever options(scipen) is", {
+  counts <- function(...) unlist(score_pedigree(...)$dam[c("correct", "wrong", "missed")])
+  right <- c(correct = 1, wrong = 0, missed = 0)
+  text_id <- data.frame(id = c("1e+05", "7"), dam = c(NA, 100000), sire = NA)
+  text_dam <- data.frame(id = c(100000, 7), dam = c(NA, "1e+05"), sire = NA)
+  numeric <- data.frame(id = c(100000, 7), dam = c(NA, 100000), sire = NA)
+  integer <- data.frame(id = c(100000L, 7L), dam = c(NA, 100000L), sire = NA)
+  text <- data.frame(id = c("1e+05", "7"), dam = c(NA, "1e+05"), sire = NA)
+  full <- data.frame(id = c("100000", "7"), dam = c(NA, 100000), sire = NA)
+  short <- list(text_id, text_dam, numeric, integer, text)
+  for (scipen in c(-9, 0, 20)) withr::with_options(list(scipen = scipen), {
+    for (a in short) for (b in short) {
+      expect_no_warning(got <- counts(a, b)); expect_equal(got, right)
+      expect_equal(counts(a, b, typed_ids = c(100000, 7)), right)
+      expect_equal(counts(a, b, typed_ids = c("1e+05", "7")), right)
+    }
+    for (a in list(full, numeric, integer)) for (b in list(full, numeric, integer))
+      expect_equal(counts(a, b, typed_ids = c("100000", "7")), right)
+    expect_identical(.id_text(c(100000, 7, 123456, 0.5)), c("100000", "7", "123456", "0.5"))
+    lh <- data.frame(ID = c(100000, 7), Sex = 1:2, BirthYear = 2001:2002)
+    for (id in c("100000", "1e+05")) {
+      expect_identical(.normalize_life_history(lh, c("7", id))$BirthYear, 2002:2001)
+      expect_equal(unname(.normalize_supplied_pedigree(numeric, c("7", id))[, "dam"]), c(2L, 0L))
+      expect_true(paste(id, "7") %in% .known_related_pairs(numeric, c("7", id)))
+    }
+  })
+})
+
+test_that("IDs that differ as text stay two individuals", {
+  ped <- data.frame(id = c("1e+05", "100000", "7"), dam = c(NA, NA, "1e+05"), sire = NA)
+  other <- ped; other$dam[3L] <- "100000"
+  expect_equal(score_pedigree(ped, ped)$dam$correct, 1)
+  expect_equal(score_pedigree(ped, other)$dam$wrong, 1)
+  # Beside both spellings a number is the one written in full.
+  number <- data.frame(id = ped$id, dam = c(NA, NA, 100000), sire = NA)
+  expect_equal(score_pedigree(number, other)$dam$correct, 1)
+  expect_equal(score_pedigree(number, ped)$dam$wrong, 1)
 })

@@ -92,7 +92,7 @@ find_duplicates <- function(GenoM, Dropout = NULL, Foreign = NULL, thresh = 0,
 #' @keywords internal
 #' @noRd
 .known_related_pairs <- function(ped, ids = NULL) {
-  ped <- .plain_pedigree(ped, "Pedigree", ids)
+  ped <- .plain_pedigree(ped, "Pedigree", first = ids)
   keyp <- function(a, b) paste(pmin(a, b), pmax(a, b))
   k <- character(0)
   po <- !is.na(ped$dam); k <- c(k, keyp(ped$id[po], ped$dam[po]))

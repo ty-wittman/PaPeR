@@ -20,8 +20,10 @@
 #' str(score_pedigree(ped, ex$Pedigree, typed_ids = first))
 #' @export
 score_pedigree <- function(inferred, truth, typed_ids = NULL) {
-  inferred <- .plain_pedigree(inferred, "inferred")
-  known <- unique(c(inferred$id, inferred$dam, inferred$sire))
+  # Numeric IDs take the spelling used in their own table, else in the others.
+  known <- .written_ids(inferred$id, inferred$dam, inferred$sire,
+                        truth$id, truth$dam, truth$sire, typed_ids)
+  inferred <- .plain_pedigree(inferred, "inferred", known)
   truth <- .plain_pedigree(truth, "truth", known)
   for (name in c("inferred", "truth")) {
     ids <- get(name)$id
@@ -34,7 +36,8 @@ score_pedigree <- function(inferred, truth, typed_ids = NULL) {
   if (absent)
     warning(absent, " individual(s) in inferred are absent from truth and are ",
             "scored as having no true parents", call. = FALSE)
-  if (!is.null(typed_ids)) truth <- .typed_truth(truth, typed_ids)
+  if (!is.null(typed_ids))
+    truth <- .typed_truth(truth, .id_text(typed_ids, .written_ids(truth$id, truth$dam, truth$sire)))
   tr <- truth[match(inferred$id, truth$id), , drop = FALSE]
   one <- function(inf, tru) {
     truth <- tru
@@ -57,11 +60,15 @@ score_pedigree <- function(inferred, truth, typed_ids = NULL) {
 }
 
 # id, dam and sire as character, with parents coded "" or "0" as NA.
-.plain_pedigree <- function(ped, name, known = NULL) {
+# Numeric IDs take the spelling of `first`, then of the table's own text
+# columns, then of `known`.
+.plain_pedigree <- function(ped, name, known = NULL, first = NULL) {
   if (!is.data.frame(ped) || !all(c("id", "dam", "sire") %in% names(ped)))
     stop(name, " must contain id, dam, and sire", call. = FALSE)
-  out <- data.frame(id = .id_text(ped$id, known), dam = .id_text(ped$dam, known),
-                    sire = .id_text(ped$sire, known), stringsAsFactors = FALSE)
+  own <- .written_ids(ped$id, ped$dam, ped$sire)
+  text <- function(x) .id_text(x, first, own, known)
+  out <- data.frame(id = text(ped$id), dam = text(ped$dam), sire = text(ped$sire),
+                    stringsAsFactors = FALSE)
   for (side in c("dam", "sire"))
     out[[side]][out[[side]] %in% c("", "0")] <- NA_character_
   out
