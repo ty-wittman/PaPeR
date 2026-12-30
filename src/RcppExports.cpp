@@ -64,24 +64,6 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// parent_joint_log_cpp
-NumericMatrix parent_joint_log_cpp(NumericVector prior_ln, NumericVector log_p, IntegerMatrix child_index, NumericVector first_ln, NumericVector second_ln, double k0, double k1, double k2);
-RcppExport SEXP _PaPeR_parent_joint_log_cpp(SEXP prior_lnSEXP, SEXP log_pSEXP, SEXP child_indexSEXP, SEXP first_lnSEXP, SEXP second_lnSEXP, SEXP k0SEXP, SEXP k1SEXP, SEXP k2SEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericVector >::type prior_ln(prior_lnSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type log_p(log_pSEXP);
-    Rcpp::traits::input_parameter< IntegerMatrix >::type child_index(child_indexSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type first_ln(first_lnSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type second_ln(second_lnSEXP);
-    Rcpp::traits::input_parameter< double >::type k0(k0SEXP);
-    Rcpp::traits::input_parameter< double >::type k1(k1SEXP);
-    Rcpp::traits::input_parameter< double >::type k2(k2SEXP);
-    rcpp_result_gen = Rcpp::wrap(parent_joint_log_cpp(prior_ln, log_p, child_index, first_ln, second_ln, k0, k1, k2));
-    return rcpp_result_gen;
-END_RCPP
-}
 // build_locus_table_cpp
 List build_locus_table_cpp(NumericVector p, double Err, NumericVector profile);
 RcppExport SEXP _PaPeR_build_locus_table_cpp(SEXP pSEXP, SEXP ErrSEXP, SEXP profileSEXP) {
@@ -285,7 +267,6 @@ static const R_CallMethodDef CallEntries[] = {
     {"_PaPeR_build_snapshot_cpp", (DL_FUNC) &_PaPeR_build_snapshot_cpp, 1},
     {"_PaPeR_screen_candidate_pairs_sparse_cpp", (DL_FUNC) &_PaPeR_screen_candidate_pairs_sparse_cpp, 7},
     {"_PaPeR_po_mismatch_prob_cpp", (DL_FUNC) &_PaPeR_po_mismatch_prob_cpp, 1},
-    {"_PaPeR_parent_joint_log_cpp", (DL_FUNC) &_PaPeR_parent_joint_log_cpp, 8},
     {"_PaPeR_build_locus_table_cpp", (DL_FUNC) &_PaPeR_build_locus_table_cpp, 3},
     {"_PaPeR_build_locus_table_dropout_foreign_cpp", (DL_FUNC) &_PaPeR_build_locus_table_dropout_foreign_cpp, 4},
     {"_PaPeR_emission_probabilities_cpp", (DL_FUNC) &_PaPeR_emission_probabilities_cpp, 3},

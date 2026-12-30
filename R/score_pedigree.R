@@ -20,13 +20,24 @@
 #' str(score_pedigree(ped, ex$Pedigree, typed_ids = first))
 #' @export
 score_pedigree <- function(inferred, truth, typed_ids = NULL) {
-  inferred <- .plain_pedigree(inferred, "inferred")
-  truth <- .plain_pedigree(truth, "truth")
+  # Numeric IDs take the spelling used in their own table, else in the others.
+  known <- .written_ids(inferred$id, inferred$dam, inferred$sire,
+                        truth$id, truth$dam, truth$sire, typed_ids)
+  inferred <- .plain_pedigree(inferred, "inferred", known)
+  truth <- .plain_pedigree(truth, "truth", known)
+  for (name in c("inferred", "truth")) {
+    ids <- get(name)$id
+    if (anyDuplicated(ids))
+      stop(name, " lists an individual more than once: ",
+           paste(utils::head(unique(ids[duplicated(ids)]), 10L), collapse = ", "),
+           call. = FALSE)
+  }
   absent <- sum(!inferred$id %in% truth$id)
   if (absent)
     warning(absent, " individual(s) in inferred are absent from truth and are ",
             "scored as having no true parents", call. = FALSE)
-  if (!is.null(typed_ids)) truth <- .typed_truth(truth, typed_ids)
+  if (!is.null(typed_ids))
+    truth <- .typed_truth(truth, .id_text(typed_ids, .written_ids(truth$id, truth$dam, truth$sire)))
   tr <- truth[match(inferred$id, truth$id), , drop = FALSE]
   one <- function(inf, tru) {
     truth <- tru
@@ -49,11 +60,15 @@ score_pedigree <- function(inferred, truth, typed_ids = NULL) {
 }
 
 # id, dam and sire as character, with parents coded "" or "0" as NA.
-.plain_pedigree <- function(ped, name) {
+# Numeric IDs take the spelling of `first`, then of the table's own text
+# columns, then of `known`.
+.plain_pedigree <- function(ped, name, known = NULL, first = NULL) {
   if (!is.data.frame(ped) || !all(c("id", "dam", "sire") %in% names(ped)))
     stop(name, " must contain id, dam, and sire", call. = FALSE)
-  out <- data.frame(id = as.character(ped$id), dam = as.character(ped$dam),
-                    sire = as.character(ped$sire), stringsAsFactors = FALSE)
+  own <- .written_ids(ped$id, ped$dam, ped$sire)
+  text <- function(x) .id_text(x, first, own, known)
+  out <- data.frame(id = text(ped$id), dam = text(ped$dam), sire = text(ped$sire),
+                    stringsAsFactors = FALSE)
   for (side in c("dam", "sire"))
     out[[side]][out[[side]] %in% c("", "0")] <- NA_character_
   out
@@ -64,7 +79,7 @@ score_pedigree <- function(inferred, truth, typed_ids = NULL) {
 .typed_truth <- function(truth, typed_ids) {
   if (!is.data.frame(truth) || !all(c("id", "dam", "sire") %in% names(truth)))
     stop("truth must contain id, dam, and sire", call. = FALSE)
-  typed_ids <- unique(as.character(typed_ids))
+  typed_ids <- unique(.id_text(typed_ids, truth$id))
   if (anyNA(typed_ids) || any(!nzchar(typed_ids)))
     stop("typed_ids must be nonmissing nonempty IDs", call. = FALSE)
   out <- truth[, c("id", "dam", "sire"), drop = FALSE]

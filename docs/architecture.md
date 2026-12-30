@@ -110,7 +110,7 @@ same scorer and kernels, with only the assigned parents as candidates.
 | `pedigree_state.R` | The authoritative parent slots, age state and graph updates. |
 | `inference_context.R` | Genotype tables and observations shared by a call. |
 | `relationship_catalog.R`, `relationships.R` | Relationship codes, orientations and question sets; pair and trio utilities. |
-| `messages.R` | Initial forest messages, revisions and compiled snapshots. |
+| `messages.R` | Locus and observation inputs, revisions and compiled snapshots; the messages are computed natively. |
 | `visit_inputs.R`, `search_engine.R`, `engine_controls.R`, `zz_scorer.R` | Prepare native inputs, call the engine and collect parents, moves and histories. |
 | `error_calibration*.R` | Trio confidence, count likelihoods, rate fits, raise/lower decisions and restarts. |
 | `final_llr.R` | `calc_llr()`: read-only final-pedigree LLRs, statuses and incompatibility counts. |

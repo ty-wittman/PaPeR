@@ -119,21 +119,21 @@
   ids <- .parentage_state_ids(state)
   values <- as.list.environment(template, all.names = TRUE)
   matrices <- result$final_messages_ln
-  if (!is.list(matrices) || length(matrices) != length(values$messages))
+  if (!is.list(matrices) || length(matrices) != length(values$loci))
     stop("native Stage-1 final message payload is malformed", call. = FALSE)
   values$messages <- lapply(matrices, function(x) {
     if (!is.matrix(x) || ncol(x) != length(ids))
       stop("native Stage-1 final message matrix is malformed", call. = FALSE)
     lapply(seq_len(ncol(x)), function(i) x[, i])
   })
-  names(values$messages) <- names(template$messages)
+  names(values$messages) <- names(template$loci)
   likelihood <- result$final_locus_likelihood_ln
   if (!is.matrix(likelihood) ||
       !identical(dim(likelihood), c(length(values$loci), length(ids))))
     stop("native Stage-1 locus-likelihood payload is malformed", call. = FALSE)
   values$individual_likelihood_ln <- lapply(seq_len(nrow(likelihood)),
     function(i) setNames(as.numeric(likelihood[i, ]), ids))
-  names(values$individual_likelihood_ln) <- names(template$messages)
+  names(values$individual_likelihood_ln) <- names(template$loci)
   values$message_revision <- as.integer(state$message_revision)
   values$graph_revision <- as.integer(state$graph_revision)
   values$message_signature <- paste0(

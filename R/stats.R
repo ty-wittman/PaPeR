@@ -50,7 +50,7 @@
   by <- as.data.frame(by, stringsAsFactors = FALSE, check.names = FALSE)
   if (is.null(names(by)) || !"ID" %in% names(by))
     stop("by must contain an ID column", call. = FALSE)
-  mid <- as.character(by$ID)
+  mid <- .id_text(by$ID, ids)
   if (anyNA(mid) || any(!nzchar(mid)) || anyDuplicated(mid))
     stop("by IDs must be unique, non-missing strings", call. = FALSE)
   missing_ids <- setdiff(ids, mid)

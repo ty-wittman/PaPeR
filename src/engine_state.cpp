@@ -19,15 +19,9 @@ SEXP build_snapshot_cpp(List inputs) {
   const List transmission_list = inputs["transmission_log_weight"];
   const List child_index_list = inputs["child_index"];
   const List observation_list = inputs["observations_ln"];
-  const List message_list = inputs["messages_ln"];
-  const bool captured_transmitted = inputs.containsElementNamed("transmitted_messages_ln");
-  const List transmitted_list = captured_transmitted ?
-    as<List>(inputs["transmitted_messages_ln"]) : List();
   const int loci = prior_list.size();
   if (loci < 1 || log_p_list.size() != loci || transmission_list.size() != loci ||
-      child_index_list.size() != loci || observation_list.size() != loci ||
-      message_list.size() != loci ||
-      (captured_transmitted && transmitted_list.size() != loci))
+      child_index_list.size() != loci || observation_list.size() != loci)
     engine_stop("simp snapshot locus inputs must have equal nonzero lengths");
   XPtr<EngineState> pointer(new EngineState(), true);
   EngineState& compiled = *pointer;
@@ -47,7 +41,6 @@ SEXP build_snapshot_cpp(List inputs) {
     NumericMatrix transmission = transmission_list[l];
     IntegerMatrix child_index = child_index_list[l];
     NumericMatrix observations = observation_list[l];
-    NumericMatrix messages = message_list[l];
     const int k = log_p.size();
     const int G = prior.size();
     if (k < 1 || G != k * (k + 1) / 2)
@@ -57,14 +50,15 @@ SEXP build_snapshot_cpp(List inputs) {
     if (child_index.nrow() != k || child_index.ncol() != k)
       engine_stop("simp snapshot child-index dimensions are invalid");
     validate_locus_matrix(observations, G, n, "observations");
-    validate_locus_matrix(messages, G, n, "messages");
     LocusTables locus;
     locus.k = k; locus.G = G;
     locus.prior_ln.assign(prior.begin(), prior.end());
     locus.log_p.assign(log_p.begin(), log_p.end());
     locus.transmission_ln.assign(transmission.begin(), transmission.end());
     locus.child_index.assign(child_index.begin(), child_index.end());
-    locus.message_ln.assign(messages.begin(), messages.end());
+    // Published natively from the parents before anything reads them; NaN until
+    // then, so an early read cannot pass as a value.
+    locus.message_ln.assign(static_cast<std::size_t>(G) * n, R_NaN);
     locus.genotype_first.resize(static_cast<std::size_t>(G));
     locus.genotype_second.resize(static_cast<std::size_t>(G));
     for (int a = 0; a < k; ++a) for (int b = a; b < k; ++b) {
@@ -82,22 +76,7 @@ SEXP build_snapshot_cpp(List inputs) {
         locus.child_kernel_ln[(child * k + a) * k + b] =
           observations[genotype + child * G];
       }
-    locus.transmitted_message_ln.resize(static_cast<std::size_t>(n) * k, R_NegInf);
-    for (int individual = 0; individual < n; ++individual)
-      for (int allele = 0; allele < k; ++allele) {
-        LogSumExpAccumulator accumulator;
-        for (int genotype = 0; genotype < G; ++genotype)
-          accumulator.add_log(
-            locus.message_ln[genotype + individual * G] +
-              locus.transmission_ln[genotype + allele * G],
-            "simp snapshot transmitted message");
-        locus.transmitted_message_ln[individual * k + allele] = accumulator.value();
-      }
-    if (captured_transmitted) {
-      const NumericMatrix transmitted = transmitted_list[l];
-      validate_locus_matrix(transmitted, k, n, "captured transmitted messages");
-      locus.transmitted_message_ln.assign(transmitted.begin(), transmitted.end());
-    }
+    locus.transmitted_message_ln.assign(static_cast<std::size_t>(n) * k, R_NaN);
     compiled.locus.push_back(std::move(locus));
   }
   std::size_t bytes = sizeof(EngineState);

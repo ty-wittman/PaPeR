@@ -9,40 +9,6 @@
 
 .message_schema <- "simp-message-snapshot-v2"
 
-.message_log_normalize <- function(x) {
-  z <- .logsumexp(x)
-  if (identical(z, -Inf)) return(x)
-  x - z
-}
-
-.message_log_transmitted <- function(message_ln, transmission_log_weight) {
-  k <- ncol(transmission_log_weight)
-  vapply(seq_len(k), function(a)
-    .logsumexp(message_ln + transmission_log_weight[, a]), numeric(1))
-}
-
-.message_child_from_alleles <- function(dam_allele_ln, sire_allele_ln,
-                                     child_index) {
-  k <- nrow(child_index)
-  out <- rep(-Inf, k * (k + 1L) / 2L)
-  for (a in seq_len(k)) for (b in a:k) {
-    g <- child_index[a, b]
-    if (a == b) out[g] <- dam_allele_ln[a] + sire_allele_ln[b] else
-      out[g] <- .logsumexp(c(dam_allele_ln[a] + sire_allele_ln[b],
-                             dam_allele_ln[b] + sire_allele_ln[a]))
-  }
-  out
-}
-
-.message_child_from_parent_messages <- function(locus, dam_ln = NULL,
-                                             sire_ln = NULL) {
-  dam <- if (is.null(dam_ln)) locus$log_p else
-    .message_log_transmitted(dam_ln, locus$transmission_log_weight)
-  sire <- if (is.null(sire_ln)) locus$log_p else
-    .message_log_transmitted(sire_ln, locus$transmission_log_weight)
-  .message_child_from_alleles(dam, sire, locus$child_index)
-}
-
 .message_locus_data <- function(ctx, locus, ids,
                              child_observation_cache_enabled = TRUE) {
   tab <- ctx$markers[[locus]]
@@ -63,13 +29,17 @@
     transmission_log_weight[g, a] <- log(if (a == b) 1 else .5)
     transmission_log_weight[g, b] <- log(if (a == b) 1 else .5)
   }
-  observation <- lapply(seq_len(nrow(ctx$G)), function(row) {
-    observed <- ctx$obsidx[row, locus]
-    if (observed < 0L) return(rep(0, G))
+  # The emission depends only on the locus and the observed genotype, so each
+  # distinct observation is computed once and shared.
+  observed <- as.integer(ctx$obsidx[, locus])
+  distinct <- unique(observed)
+  by_value <- lapply(distinct, function(value) {
+    if (value < 0L) return(rep(0, G))
     emission <- emission_probabilities_cpp(
-      tab, as.integer(seq_len(G) - 1L), rep.int(as.integer(observed), G))
+      tab, as.integer(seq_len(G) - 1L), rep.int(value, G))
     .log_probability_ln(emission, "simp observed-genotype emission")
   })
+  observation <- by_value[match(observed, distinct)]
   names(observation) <- ids
   list(tab = tab, k = k, G = G, geno = geno, child_index = child_index,
        log_p = log_p, prior_ln = prior,
@@ -99,117 +69,6 @@
   if (length(out) != n) stop("simp snapshot requires an acyclic parent graph",
                              call. = FALSE)
   out
-}
-
-.message_ancestor_distances <- function(parents, node) {
-  distance <- setNames(0L, as.character(node))
-  queue <- as.integer(node)
-  while (length(queue)) {
-    current <- queue[1L]; queue <- queue[-1L]
-    d <- distance[[as.character(current)]]
-    for (parent in parents[current, ]) if (parent > 0L) {
-      key <- as.character(parent)
-      old <- unname(distance[match(key, names(distance))])
-      if (!length(old) || is.na(old) || old > d + 1L) {
-        distance[[key]] <- d + 1L
-        queue <- c(queue, parent)
-      }
-    }
-  }
-  distance
-}
-
-# Source-defined ordinary relationship correction for connected typed parents.
-# Direct PO, FS and HS paths are exact IBD classes.  Repeated deeper ancestral
-# paths use the same bounded kinship approximation represented by simp ordinary
-# alternatives; it prevents an invalid product of connected marginals without
-# introducing a general pedigree-inference engine.
-.message_parent_ibd <- function(parents, first, second) {
-  if (first == second) return(list(k0 = 0, k1 = 0, k2 = 1,
-                                  relation = "duplicate"))
-  p1 <- parents[first, parents[first, ] > 0L]
-  p2 <- parents[second, parents[second, ] > 0L]
-  shared <- intersect(p1, p2)
-  if (length(p1) == 2L && length(p2) == 2L && length(shared) == 2L)
-    return(list(k0 = .25, k1 = .5, k2 = .25, relation = "full_siblings"))
-  d1 <- .message_ancestor_distances(parents, first)
-  d2 <- .message_ancestor_distances(parents, second)
-  direct12 <- unname(d1[match(as.character(second), names(d1))])
-  direct21 <- unname(d2[match(as.character(first), names(d2))])
-  direct <- c(if (!length(direct12) || is.na(direct12)) Inf else direct12,
-              if (!length(direct21) || is.na(direct21)) Inf else direct21)
-  if (any(is.finite(direct))) {
-    d <- min(direct)
-    k1 <- min(1, 2^(1 - d))
-    return(list(k0 = 1 - k1, k1 = k1, k2 = 0,
-                relation = if (d == 1L) "parent_offspring" else
-                  paste0("direct_ancestor_degree_", d)))
-  }
-  common <- intersect(names(d1), names(d2))
-  common <- setdiff(common, c(as.character(first), as.character(second)))
-  if (!length(common))
-    return(list(k0 = 1, k1 = 0, k2 = 0, relation = "unconnected"))
-  r <- sum(vapply(common, function(a)
-    2^(-(d1[[a]] + d2[[a]])), numeric(1)))
-  k1 <- min(1, 2 * r)
-  list(k0 = 1 - k1, k1 = k1, k2 = 0,
-       relation = if (length(shared) == 1L) "half_siblings" else
-         "shared_ancestry_search_approximation")
-}
-
-.message_parent_joint_ln <- function(locus, first_ln, second_ln, ibd) {
-  # The compact C++ primitive performs the same independent or IBD-weighted
-  # natural-log construction and normalization without repeated R matrix
-  # allocation inside final family-boundary recursion.
-  parent_joint_log_cpp(
-    locus$prior_ln, locus$log_p, locus$child_index,
-    as.numeric(first_ln), as.numeric(second_ln),
-    ibd$k0, ibd$k1, ibd$k2)
-}
-
-.message_child_from_parent_joint <- function(locus, joint_ln) {
-  dam_allele <- locus$transmission_log_weight
-  sire_allele <- locus$transmission_log_weight
-  allele_joint <- matrix(-Inf, locus$k, locus$k)
-  for (a in seq_len(locus$k)) for (b in seq_len(locus$k)) {
-    terms <- numeric()
-    for (gd in seq_len(locus$G)) for (gs in seq_len(locus$G))
-      terms <- c(terms, joint_ln[gd, gs] + dam_allele[gd, a] +
-                   sire_allele[gs, b])
-    allele_joint[a, b] <- .logsumexp(terms)
-  }
-  out <- rep(-Inf, locus$G)
-  for (a in seq_len(locus$k)) for (b in a:locus$k) {
-    g <- locus$child_index[a, b]
-    out[g] <- if (a == b) allele_joint[a, b] else
-      .logsumexp(c(allele_joint[a, b], allele_joint[b, a]))
-  }
-  out
-}
-
-.message_build_ancestry_messages <- function(locus, parents, order, parent_ibd) {
-  n <- nrow(parents); out <- vector("list", n); likelihood <- numeric(n)
-  founder <- NULL  # the same inherited message for every parentless individual
-  for (child in order) {
-    dam <- parents[child, 1L]; sire <- parents[child, 2L]
-    if (dam == 0L && sire == 0L) {
-      if (is.null(founder)) founder <- .message_child_from_parent_messages(locus)
-      inherited <- founder
-    } else if (dam > 0L && sire > 0L) {
-      ibd <- parent_ibd[[child]]
-      if (ibd$k1 > 0 || ibd$k2 > 0) {
-        joint <- .message_parent_joint_ln(locus, out[[dam]], out[[sire]], ibd)
-        inherited <- .message_child_from_parent_joint(locus, joint)
-      } else inherited <- .message_child_from_parent_messages(
-        locus, out[[dam]], out[[sire]])
-    } else inherited <- .message_child_from_parent_messages(
-      locus, if (dam > 0L) out[[dam]] else NULL,
-      if (sire > 0L) out[[sire]] else NULL)
-    unscaled <- inherited + locus$observation_ln[[child]]
-    likelihood[child] <- .logsumexp(unscaled)
-    out[[child]] <- .message_log_normalize(unscaled)
-  }
-  list(genotype_ln = out, individual_likelihood_ln = likelihood)
 }
 
 .message_snapshot_families <- function(ids, parents) {
@@ -248,8 +107,6 @@
     child_index = lapply(snapshot$loci, `[[`, "child_index"),
     observations_ln = lapply(snapshot$loci, function(locus)
       do.call(cbind, locus$observation_ln)),
-    messages_ln = lapply(snapshot$messages, function(messages)
-      do.call(cbind, messages)),
     genotype_alleles = snapshot$context_identity$G,
     observed_genotypes = snapshot$context_identity$obsidx,
     id_index = setNames(as.integer(seq_along(ids)), ids)
@@ -278,19 +135,13 @@
   snapshot$purpose <- purpose
   parents <- state$parents
   order <- .message_topological_order(parents)
-  parent_ibd <- lapply(seq_len(nrow(parents)), function(child) {
-    if (all(parents[child, ] > 0L))
-      .message_parent_ibd(parents, parents[child, 1L], parents[child, 2L]) else
-        list(k0 = 1, k1 = 0, k2 = 0, relation = "unconnected")
-  })
   loci <- lapply(seq_along(ctx$markers), function(l)
     .message_locus_data(
       ctx, l, ids,
       child_observation_cache_enabled = child_observation_cache_enabled))
-  ancestry <- lapply(seq_along(loci), function(l)
-    .message_build_ancestry_messages(
-      loci[[l]], parents = parents, order = order, parent_ibd = parent_ibd))
-  names(loci) <- names(ctx$markers); names(ancestry) <- names(ctx$markers)
+  # The messages themselves are computed natively: every search and final
+  # scoring publishes all of them from the parents before any is read.
+  names(loci) <- names(ctx$markers)
   routing <- .message_snapshot_families(ids, parents)
   snapshot$context_token <- paste0(ctx$schema_version, ":",
     length(ids), ":", length(loci), ":", state$message_revision)
@@ -310,9 +161,6 @@
   snapshot$parents_at_construction <- parents
   snapshot$topological_order <- order
   snapshot$loci <- loci
-  snapshot$messages <- lapply(ancestry, `[[`, "genotype_ln")
-  snapshot$individual_likelihood_ln <- lapply(
-    ancestry, `[[`, "individual_likelihood_ln")
   snapshot$families <- routing$families
   snapshot$families_by_parent <- routing$by_parent
   snapshot$graph_provenance <- list(

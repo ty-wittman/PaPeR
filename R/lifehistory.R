@@ -1,8 +1,44 @@
 # Central life-history validation and discrete birth-year representation.
 
 .whole_or_na <- function(x) {
-  y <- suppressWarnings(as.numeric(as.character(x)))
-  is.na(y) | (is.finite(y) & y == floor(y))
+  text <- as.character(x)
+  y <- suppressWarnings(as.numeric(text))
+  # Text that is not a number is a mistake, not an unknown year.
+  blank <- is.na(x) | trimws(text) %in% c("", "NA")
+  blank | (is.finite(y) & y == floor(y))
+}
+
+# IDs as text. A character ID is only itself: "1e+05" and "100000" are two
+# individuals. A number has no spelling of its own, so it takes the one in use:
+# the first set of known character IDs that holds either spelling decides, the
+# full one ("100000") before the short one ("1e+05", which row names made from
+# numbers can have). Without a known spelling it is written in full. Nothing
+# here depends on options(scipen), as as.character() does.
+.id_text <- function(x, ...) {
+  if (is.object(x) || !is.numeric(x)) return(as.character(x))
+  x <- as.numeric(x)  # format() has no scientific form for integers
+  value <- unique(x[!is.na(x)])
+  spell <- function(scientific) vapply(value, function(v)
+    format(v, scientific = scientific, digits = 15L, trim = TRUE,
+           decimal.mark = "."), character(1))
+  full <- spell(FALSE); short <- spell(TRUE)
+  whole <- is.finite(value) & value == floor(value)
+  full[whole] <- sprintf("%.0f", value[whole])
+  text <- rep(NA_character_, length(value))
+  for (known in list(...)) {
+    open <- is.na(text)
+    text[open & full %in% known] <- full[open & full %in% known]
+    open <- is.na(text)
+    text[open & short %in% known] <- short[open & short %in% known]
+  }
+  text[is.na(text)] <- full[is.na(text)]
+  text[match(x, value)]
+}
+
+# The IDs that are written as text, in the columns of a pedigree or in a vector.
+.written_ids <- function(...) {
+  text <- lapply(list(...), function(x) if (is.numeric(x) && !is.object(x)) NULL else as.character(x))
+  unique(unlist(text, use.names = FALSE))
 }
 
 #' Validate and normalize life-history data
@@ -18,7 +54,7 @@
   if (!all(need %in% names(LifeHistData)))
     stop("LifeHistData must contain ID, Sex, and BirthYear", call. = FALSE)
   lh <- LifeHistData
-  lh$ID <- as.character(lh$ID)
+  lh$ID <- .id_text(lh$ID, ids)
   if (anyNA(lh$ID) || any(!nzchar(lh$ID)) || anyDuplicated(lh$ID))
     stop("LifeHistData IDs must be unique, non-missing strings", call. = FALSE)
   if (!"BY.min" %in% names(lh)) lh$BY.min <- NA_integer_
@@ -97,6 +133,10 @@
   y <- suppressWarnings(as.numeric(as.character(x)))
   if (anyNA(y) || any(!is.finite(y)) || any(y != floor(y)))
     stop(name, " must contain whole numbers", call. = FALSE)
+  # One value is for both parents; a name says it was meant for one of them.
+  if (length(y) == 1L && !is.null(names(x)) && nzchar(names(x)))
+    stop("one value of ", name, " applies to both parents and must be unnamed; ",
+         "give both dam and sire to set them separately", call. = FALSE)
   # Two named bounds are read by name; unnamed ones are dam, then sire.
   if (length(y) == 2L && !is.null(names(x))) {
     side <- if (setequal(names(x), c("M", "P"))) c("M", "P") else c("dam", "sire")

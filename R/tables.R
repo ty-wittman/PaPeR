@@ -223,6 +223,17 @@ build_locus_table <- function(p, Err = 1e-4, ErrProfile = NULL,
   as.integer(id) - 1L
 }
 
+# Rows of the individuals of one question, which must all differ: one
+# individual's genotype cannot stand in for two.
+.distinct_rows0 <- function(GenoM, ...) {
+  rows <- vapply(list(...), function(id) .row0(GenoM, id), integer(1))
+  if (anyDuplicated(rows))
+    stop("the individuals must all be different; ",
+         rownames(GenoM)[rows[anyDuplicated(rows)] + 1L], " is named twice",
+         call. = FALSE)
+  rows
+}
+
 #' Relationship log-likelihoods for one pair of individuals
 #'
 #' @inheritParams find_duplicates
@@ -256,8 +267,8 @@ calc_pair_LL <- function(GenoM, i, j, Dropout = NULL, Foreign = NULL, control = 
   Complex <- match.arg(Complex)
   universe <- .relationship_universe(Complex, "RELATED", operation = "pair")
   ctx <- .new_inference_context(GenoM, tables, Complex)
-  i0 <- .row0(ctx$G, i)
-  j0 <- .row0(ctx$G, j)
+  rows <- .distinct_rows0(ctx$G, i, j)
+  i0 <- rows[1L]; j0 <- rows[2L]
   score <- .score_unconditional_pairs(ctx, i0 + 1L, j0 + 1L)[1L, ]
   legacy <- calc_pair_LL_cpp(ctx$markers, ctx$G, i0, j0)
   attr(legacy, "Complex") <- Complex
@@ -295,7 +306,8 @@ calc_trio_LL <- function(GenoM, o, d, s, Dropout = NULL, Foreign = NULL, control
 # The same likelihoods on prebuilt locus tables.
 .calc_trio_LL <- function(GenoM, o, d, s, tables) {
   G <- .prepare_for_tables(GenoM, tables)
-  out <- calc_trio_LL_cpp(tables, G, .row0(G, o), .row0(G, d), .row0(G, s))
+  rows <- .distinct_rows0(G, o, d, s)
+  out <- calc_trio_LL_cpp(tables, G, rows[1L], rows[2L], rows[3L])
   attr(out, "log_base") <- "e"
   attr(out, "value_type") <- "raw_log_likelihood"
   out

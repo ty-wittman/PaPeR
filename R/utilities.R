@@ -91,8 +91,8 @@ find_duplicates <- function(GenoM, Dropout = NULL, Foreign = NULL, thresh = 0,
 #' Pairs already related (parent-offspring or share a parent) in a pedigree
 #' @keywords internal
 #' @noRd
-.known_related_pairs <- function(ped) {
-  ped <- .plain_pedigree(ped, "Pedigree")
+.known_related_pairs <- function(ped, ids = NULL) {
+  ped <- .plain_pedigree(ped, "Pedigree", first = ids)
   keyp <- function(a, b) paste(pmin(a, b), pmax(a, b))
   k <- character(0)
   po <- !is.na(ped$dam); k <- c(k, keyp(ped$id[po], ped$dam[po]))
@@ -167,7 +167,7 @@ get_maybe_rel <- function(GenoM, Dropout = NULL, Foreign = NULL, Pedigree = NULL
                     stringsAsFactors = FALSE)
   res <- res[!res$TopRel %in% excluded, , drop = FALSE]
   if (!is.null(Pedigree)) {
-    known <- .known_related_pairs(Pedigree)
+    known <- .known_related_pairs(Pedigree, rownames(GenoM))
     key <- paste(pmin(res$ID1, res$ID2), pmax(res$ID1, res$ID2))
     res <- res[!key %in% known, , drop = FALSE]
   }
