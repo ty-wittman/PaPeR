@@ -8,9 +8,6 @@ std::vector<int> choose_order(const std::vector<std::vector<int>>& scopes, const
 // Per-locus transmission tables shared by every question and visit.
 struct Transmission {
   bool implicit = false;
-  bool two_support = false;
-  std::vector<int> sparse_allele;
-  std::vector<double> sparse_weight;
   std::vector<std::array<int,2>> alleles;
   std::vector<double> pairing;  // [c = genotype of alleles (a, b)], index c + G a + G k b
   std::vector<double> one;      // T(c | x) with a population mate, index c + G x
@@ -57,7 +54,6 @@ struct PairCache {
 // ---------------------------------------------------------------------------
 // Locus-independent plan for one hypothesis model.
 struct Program;
-namespace resource_plan {struct Execution;}
 
 struct Plan {
   ResourceLimits limits;
@@ -192,7 +188,6 @@ struct Program {
     int select = -1, select_role = 0;
   };
   ResourceLimits limits;
-  std::shared_ptr<const resource_plan::Execution> exact;
   std::vector<std::vector<int>> audit_scopes;
   std::vector<int> audit_domains;
   // Last attempted step: retained on refusal, without allocating its table.
@@ -212,7 +207,6 @@ struct Program {
   std::uint64_t profile_identity=0;
   int model_variables=0,model_births=0,model_pieces=0,retained_axes=0;
   bool ready = false,coalesced_inputs=false;
-  bool search_capped=false;std::size_t search_attempts=0;
   const char* refusal = nullptr;
 };
 
@@ -220,12 +214,7 @@ struct Program {
 #include "program_profile.h"
 namespace pap_internal::pedigree_likelihood {
 
-std::shared_ptr<const Program> compile_scalar_program(const Plan& plan, int G, int k);
-
-} // namespace pap_internal::pedigree_likelihood
-#include "resource_plan.h"
-namespace pap_internal::pedigree_likelihood {
-std::array<double,12>& program_cache_census();
+std::array<double,9>& program_cache_census();
 bool& program_cache_census_enabled();
 std::shared_ptr<const Program> compile_program(const Plan& plan,int G,int k);
 
@@ -241,7 +230,7 @@ bool& program_registry_enabled();
 std::vector<int> plan_shape(const Plan& plan, int G, int k);
 
 // Resource diagnostic only. Counts and elapsed caller preparation; never an admission input.
-std::array<double,12>& program_cache_census();
+std::array<double,9>& program_cache_census();
 bool& program_cache_census_enabled();
 std::string& program_cache_trace();
 const Program& program_for(const Plan& plan, int G, int k);

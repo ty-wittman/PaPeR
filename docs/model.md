@@ -155,6 +155,10 @@ neither changes the likelihood:
   recursively before planning;
 - normalizers and structural zeros are kept.
 
+A calculation above the memory or work limit has no value. A set of parents
+whose own comparison has no value cannot be assigned, but it stays a competitor:
+no lead over it can be computed, so nobody else is assigned in its place.
+
 Three special values have distinct meanings:
 
 - **Structural zero.** An impossible configuration has likelihood 0, which is
@@ -311,7 +315,8 @@ it is a weakest-side summary, not a separate joint-pair hypothesis test.
 
 `ancestral` uses the search's ancestral evidence boundary. `full` also uses
 descendant evidence through forest messages. Forest cuts approximate external
-correlations in loopy pedigrees. Program memory/work limits apply to each calculation. Unknown results stay `NA` with an
+correlations in loopy pedigrees. Program memory/work limits apply to each calculation; one above them is
+counted as unavailable and is never read as evidence. Unknown results stay `NA` with an
 `unavailable` status; unassigned sides have `not_assigned` status. `OHdam`,
 `OHsire`, and `MEpair` count observed incompatibilities independently of score
 availability.

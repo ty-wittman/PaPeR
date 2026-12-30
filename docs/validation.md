@@ -194,6 +194,26 @@ single parent who is a distant relative; these datasets hold few of them. Final
 LLRs fall by up to 4 where the new relationship is the closest rival. Results on
 `pap_example` are unchanged apart from such LLRs.
 
+**Calculations over the memory or work limit.** Such a calculation is now counted
+as unavailable, as the help says; before, it stopped `assign_parents()` and
+`calc_llr()` with an internal error. It can happen at the default limits where
+relatives have mated and one locus has about 24 alleles or more. The planted
+family (`tests/testthat/test-a-calculation-over-the-resource-limit-is-counted-not-fatal.R`)
+covers the default suite, S37, the work limit, the memory limit and `calc_llr()`.
+Its trap is a grandmother who passes every test as the only parent of a child
+whose true parents have no value: the child gets no parent, and with room for the
+calculation it gets its true ones.
+
+The same question was asked of 42 random inbred families with one locus of 24 or
+26 alleles and 15% of individuals ungenotyped, each searched at the default
+limits and with room (256 MiB, 2,000 million operations), and 14 of them again
+with S37. In 27 of the 56 cases a comparison was unavailable at the default
+limits. 89 parents were not named for that reason, and no parent was named that
+was not also named with room.
+
+No parent and no LLR changed on the 39 datasets above, none of which reaches a
+limit.
+
 ## Blind test sets
 
 Three rounds of blind tests were run with the truth sealed before any run and

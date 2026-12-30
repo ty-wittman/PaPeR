@@ -252,7 +252,7 @@ inline bool wide_lanes_available() {
 #endif
 }
 inline bool lane_memory_fits(const Plan& plan,const Program& P,int W) {
-  if(!P.ready||P.exact)return false;
+  if(!P.ready)return false;
   std::size_t available=P.limits.cells()/W;if(P.arena>available)return false;available-=P.arena;
   for(const auto& slot:P.slots){std::size_t cells=0;
     if(slot.kind==Program::PairTable){const auto& r=plan.pairs[slot.index];cells=std::size_t(r.vars[0]>=0?P.G:1)*(r.vars[1]>=0?P.G:1);}
@@ -264,7 +264,6 @@ inline bool lane_memory_fits(const Plan& plan,const Program& P,int W) {
 inline bool run_lanes(int W, const Plan& plan, const Program& P, const Forest& F, const LaneInput* in, const LaneTables& fixed_tables,
                       Context& ctx, PairCache& cache, PieceCache* pieces, int loci, std::vector<double>& arena,
                       double* log_z, const double** result) {
-  if(P.exact)return false; // exact resource programs use the scalar route
 #ifdef PAP_WIDE_LANES
   if (W == kWideLanes) return run_lanes8(plan, P, F, in, fixed_tables, ctx, cache, pieces, loci, arena, log_z, result);
 #endif

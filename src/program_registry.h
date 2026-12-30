@@ -1,6 +1,6 @@
 #ifndef PAP_PROGRAM_REGISTRY_H
 #define PAP_PROGRAM_REGISTRY_H
-// Included after Program/resource-plan definitions, inside pedigree_likelihood namespace.
+// Included after the Program definition, inside pedigree_likelihood namespace.
 // Charges vector capacities and conservative allocator/node overhead. Shared
 // descendants are charged once per entry; sharing between entries is charged
 // again, so the retention certificate never relies on external ownership.
@@ -10,10 +10,6 @@ inline std::size_t program_storage(const Program& p,std::set<const Program*>& se
  std::size_t n=sizeof(Program)+64+retained_vector(p.audit_domains)+retained_vector(p.output_dims)+retained_vector(p.slots)+retained_vector(p.steps)+retained_vector(p.scalars)+retained_vector(p.unary_offset);
  n+=retained_vector(p.audit_scopes);for(const auto& row:p.audit_scopes)n+=retained_vector(row);
  for(const auto& s:p.steps)n+=retained_vector(s.inputs)+retained_vector(s.dims)+retained_vector(s.axis0)+retained_vector(s.strides);
- if(p.exact){const auto& e=*p.exact;n+=sizeof(e)+64+retained_vector(e.domains)+retained_vector(e.original_domains)+retained_vector(e.restricted)+retained_vector(e.factors)+retained_vector(e.steps)+retained_vector(e.scalars);
-  for(const auto& f:e.factors)n+=retained_vector(f.scope);
-  for(const auto& s:e.steps)n+=retained_vector(s.inputs)+retained_vector(s.axes)+retained_vector(s.scatter)+retained_vector(s.axis0)+retained_vector(s.axis1)+retained_vector(s.strides)+retained_vector(s.out_strides);
- }
  return n;
 }
 inline std::size_t program_storage(const Program& p){std::set<const Program*> seen;return program_storage(p,seen);}

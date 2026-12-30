@@ -2,7 +2,7 @@
 #include <cstdint>
 
 namespace pap_internal::pedigree_likelihood {
-// Stable identifier used by the optional exact-resource execution receipt.
+// Stable identifier of one compiled program.
 inline std::uint64_t program_profile_identity(const Program& p) {
   std::uint64_t h = 1469598103934665603ULL;
   auto add = [&](std::uint64_t x) { h = (h ^ x) * 1099511628211ULL; };

@@ -19,8 +19,6 @@ struct ResourceAudit {
   std::string directory;
   std::map<std::vector<int>,std::string> baseline_refusals;
   bool capture_all=false; // native reference-fixture tests only
-  bool extended_precision=false; // unvalidated, W1 factor-audit probes only
-  std::size_t extended_attempts=0,extended_successes=0,extended_peak_bytes=0;
   bool capture_unique=false;
   bool capture_three_genotype=false; // original factors for corrected admissions
   std::set<std::vector<int>> captured_shapes;
@@ -34,14 +32,14 @@ template<class PlanT,class ProgramT,class LocusT,class TransmissionT,class Piece
 inline void capture_resource_program(const PlanT& plan,const ProgramT& p,const LocusT& l,const TransmissionT& t,
                                     PiecesT* pieces,const std::vector<const double*>& ptr,
                                     double input_scale,double output_scale,const double* result){
-  auto& state=resource_audit();if(state.directory.empty()||(!state.capture_all&&p.k<=9&&!p.exact&&!p.coalesced_inputs))return;
+  auto& state=resource_audit();if(state.directory.empty()||(!state.capture_all&&p.k<=9&&!p.coalesced_inputs))return;
   const auto start=std::chrono::steady_clock::now();
   const auto& generic=p;
   bool three=false;
   if(state.capture_three_genotype)for(const auto& step:generic.steps)
     three|=std::count(step.dims.begin(),step.dims.end(),p.G)>=3;
   if(state.capture_three_genotype&&!three)return;
-  std::string reason=state.capture_three_genotype?"budget-admitted three-genotype program":state.capture_all?"native reference fixture":p.exact&&!plan.limits.resource_planning?"automatic exact resource retry":p.coalesced_inputs?"coalesced repeated-factor inputs":baseline_resource_refusal(plan,p.G,p.k);
+  std::string reason=state.capture_three_genotype?"budget-admitted three-genotype program":state.capture_all?"native reference fixture":p.coalesced_inputs?"coalesced repeated-factor inputs":baseline_resource_refusal(plan,p.G,p.k);
   if(reason.empty()&&pieces)for(const auto& ref:plan.pieces){reason=baseline_resource_refusal(pieces->slots[ref.slot]->plan,p.G,p.k);if(!reason.empty()){reason="dependency: "+reason;break;}}
   if(reason.empty()){state.seconds+=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();return;}
   if((state.capture_unique||state.capture_three_genotype)&&!state.captured_shapes.insert(plan_shape(plan,p.G,p.k)).second)return;
@@ -75,7 +73,5 @@ inline void capture_resource_program(const PlanT& plan,const ProgramT& p,const L
   index<<filename<<'\t'<<(pieces?"main":"piece")<<'\t'<<p.k<<'\t'<<reason<<'\t'<<elapsed<<'\n';
   if(!index)throw std::runtime_error("cannot save resource-audit index");
 }
-template<class ProgramT> inline void capture_resource_refusal(const ProgramT& p,const std::string& source){ pap_internal::removed_path("capture_resource_refusal"); }
-
 }
 #endif

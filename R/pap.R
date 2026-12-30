@@ -210,7 +210,8 @@ assign_parents <- function(GenoM, LifeHistData, Dropout = NULL, Foreign = NULL,
 #'     \item{\code{memory_mib}, \code{work_millions}}{per-calculation resource
 #'       limits: memory 64 (default), 128, 256 or 512 MiB; work 400 (default),
 #'       800, 1600, 2000 or 5000 million operations. A calculation above them is
-#'       unavailable, never zero evidence.}
+#'       unavailable, never zero evidence; \code{attr(result, "unavailable")}
+#'       counts them.}
 #'     \item{\code{verbose}}{show progress (\code{FALSE}): a status line with
 #'       the search, round and percent of the round done, redrawn every two
 #'       seconds, then one line per search with its fit and decision.

@@ -72,7 +72,6 @@ private:
     std::string source;
     std::string reason;
     if(!main.ready) {source="main";refused_plan=&plan;reason=std::string("main: ")+(main.refusal?main.refusal:"unspecified");}
-    else if(main.exact&&!transmission[locus]->two_support){source="transmission";reason="exact resource plan requires at most two supported gametes per genotype";}
     else for(const auto& ref:plan.pieces) {
       const auto& slot=*w.pieces.slots[ref.slot];
       if(!slot.ready[locus] || !std::isnan(slot.values[locus].scale))continue;
@@ -83,7 +82,6 @@ private:
     }
     if(reason.empty())reason="nonfinite result without program refusal";
     ++w.refusals[{L.k,reason}];
-    if(refused_plan)capture_resource_refusal(*refused_plan->programs[L.k],source);
     if(resource_diagnostics&&refused_plan){
       auto& d=w.refusal_details[{source,plan_shape(*refused_plan,L.G,L.k)}];
       d.program=refused_plan->programs[L.k];++d.count;
@@ -168,7 +166,6 @@ public:
   Failure failure(const Plan& plan,int locus)const {
     Failure out;const int k=views.at(locus).k;
     if(k<int(plan.programs.size())&&plan.programs[k]&&!plan.programs[k]->ready){out.program=plan.programs[k];out.source="main";out.reason=out.program->refusal?out.program->refusal:"unspecified";return out;}
-    if(k<int(plan.programs.size())&&plan.programs[k]&&plan.programs[k]->exact&&!transmission[locus]->two_support){out.source="transmission";out.reason="exact resource plan requires at most two supported gametes per genotype";return out;}
     for(const auto& w:owners)for(const auto& batch:w.batches)
       if(std::find(batch.loci.begin(),batch.loci.end(),locus)!=batch.loci.end()){
         for(const auto& ref:plan.pieces){const auto& slot=*w.pieces.slots.at(ref.slot);
