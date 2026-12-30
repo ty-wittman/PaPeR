@@ -143,10 +143,12 @@ descendants and collateral relatives of the named individuals, and every other
 candidate.
 
 The question is contracted exactly, per locus, by variable elimination. Loops
-inside the local region are therefore exact. One exception: identity questions
-read the current births of explicit individuals from the stored messages even
-when the forest cut them, so that every configuration of a visit sees the same
-cuts; relationship questions keep cut births explicit and exact. Two simplifications are made, and
+inside the local region are therefore exact. Identity and relationship questions
+both state the current births of their explicit individuals (the proposed
+parents and, for identity questions, the focal's grandparents) when the forest
+cut one of their links, so a proposed parent keeps the evidence of its own
+parents where the pedigree has a loop. A link cut further back stays cut.
+Two simplifications are made, and
 neither changes the likelihood:
 
 - unobserved leaves with no evidence below them sum to one and are pruned

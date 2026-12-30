@@ -35,6 +35,13 @@ Bug fixes:
 * `calc_pair_LL()` and `calc_trio_LL()` refuse an individual named twice.
 * `score_pedigree()` refuses individuals listed twice, which were counted twice.
 
+Changes to assignments:
+
+* The comparison between possible parents now reads each proposed parent's own
+  birth in full. Where matings between relatives, or a web of shared mates, make
+  a loop in the pedigree, one parent link of the loop was left out there and the
+  evidence behind it was lost. Close calls near such loops can change.
+
 Improvements:
 
 * `get_maybe_rel()` and `find_duplicates()` compute each pair of genotypes once
