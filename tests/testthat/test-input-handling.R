@@ -124,3 +124,40 @@ test_that("the all-pairs screen equals pair-by-pair likelihoods", {
   expect_equal(e$llr, unname(apply(direct[, focal, drop = FALSE], 1L, max) - direct[, "U"]) / log(10),
                tolerance = 1e-10)
 })
+
+test_that("numeric IDs are read in full", {
+  expect_identical(.id_text(c(100000, 5, NA, 2e15)), c("100000", "5", NA, "2000000000000000"))
+  expect_identical(.id_text(factor("100000")), "100000")
+  # Row names made from the same numbers keep the short form.
+  expect_identical(.id_text(100000, "1e+05"), "1e+05")
+  lh <- data.frame(ID = c(100000, 100001), Sex = 1:2, BirthYear = 2001:2002)
+  expect_identical(.normalize_life_history(lh, c("100001", "100000"))$BirthYear, 2002:2001)
+  expect_identical(.normalize_life_history(lh, c("100001", "1e+05"))$BirthYear, 2002:2001)
+  truth <- data.frame(id = c(100000, 100001), dam = c(NA, 100000), sire = NA)
+  inferred <- data.frame(id = c("100000", "100001"), dam = c(NA, "100000"), sire = NA)
+  expect_no_warning(sc <- score_pedigree(inferred, truth, typed_ids = truth$id))
+  expect_equal(unlist(sc$dam[c("correct", "wrong", "missed")]), c(correct = 1, wrong = 0, missed = 0))
+  expect_equal(.normalize_supplied_pedigree(truth, inferred$id)[, "dam"], c(`100000` = 0L, `100001` = 1L))
+})
+
+test_that("a single age bound must be unnamed", {
+  expect_error(.normalize_age_vector(c(dam = 6), "MaxAgeParent"), "must be unnamed")
+  expect_identical(.normalize_age_vector(6, "MaxAgeParent"), c(6L, 6L))
+})
+
+test_that("text that is not a year is an error, not an unknown year", {
+  lh <- data.frame(ID = c("a", "b"), Sex = 1:2, BirthYear = c("2001", ""), BY.min = c(NA, "2000"),
+                   BY.max = c("NA", "2002"))
+  expect_identical(.normalize_life_history(lh)$BirthYear, c(2001L, NA))
+  lh$Year.last <- c("unknown?", NA)
+  expect_error(.normalize_life_history(lh), "Year.last must contain whole numbers or NA")
+})
+
+test_that("an individual cannot stand twice in one question or one pedigree", {
+  x <- small()
+  expect_error(calc_pair_LL(x$g, 1, rownames(x$g)[1L], 0.005, 5e-4), "named twice")
+  expect_error(calc_trio_LL(x$g, 1, 2, 2, 0.005, 5e-4), "named twice")
+  ped <- data.frame(id = c("a", "b", "b"), dam = NA, sire = NA)
+  expect_error(score_pedigree(ped, ped[1:2, ]), "inferred lists an individual more than once: b")
+  expect_error(score_pedigree(ped[1:2, ], ped), "truth lists an individual more than once: b")
+})

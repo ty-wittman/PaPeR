@@ -24,11 +24,23 @@ Bug fixes:
 * Fractional `Sex` codes are rejected instead of truncated.
 * `assign_parents()` warns when no genotyped individual has a known sex.
 * `get_maybe_rel()` row names run from 1.
+* Numeric IDs such as 100000 were read as `"1e+05"`. `assign_parents()` then
+  stopped with a missing birth year, and `score_pedigree()` counted correct
+  parents as wrong.
+* One age bound with a name, such as `MaxAgeParent = c(dam = 6)`, was used for
+  both parents. It is now refused.
+* Text that is not a number in `BirthYear`, `BY.min`, `BY.max` or `Year.last` is
+  an error; it was read as unknown without a word.
+* `calc_pair_LL()` and `calc_trio_LL()` refuse an individual named twice.
+* `score_pedigree()` refuses individuals listed twice, which were counted twice.
 
 Improvements:
 
 * `get_maybe_rel()` and `find_duplicates()` compute each pair of genotypes once
   per locus instead of once per pair of individuals, with identical results.
+* `calc_llr()` is several times faster, and so are searches that start from a
+  supplied pedigree and `CalcLLR = TRUE`: genotype messages are no longer
+  computed a second time in R. Results are unchanged.
 
 # PaPeR 0.1.0
 

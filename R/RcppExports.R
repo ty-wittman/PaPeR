@@ -17,10 +17,6 @@ po_mismatch_prob_cpp <- function(tables) {
     .Call(`_PaPeR_po_mismatch_prob_cpp`, tables)
 }
 
-parent_joint_log_cpp <- function(prior_ln, log_p, child_index, first_ln, second_ln, k0, k1, k2) {
-    .Call(`_PaPeR_parent_joint_log_cpp`, prior_ln, log_p, child_index, first_ln, second_ln, k0, k1, k2)
-}
-
 build_locus_table_cpp <- function(p, Err, profile) {
     .Call(`_PaPeR_build_locus_table_cpp`, p, Err, profile)
 }

@@ -33,7 +33,7 @@
 }
 
 .parent_indices <- function(ids, values, field) {
-  values <- as.character(values)
+  values <- .id_text(values, ids)
   values[is.na(values) | !nzchar(values) | values == "0"] <- NA_character_
   bad <- unique(values[!is.na(values) & !values %in% ids])
   if (length(bad))
@@ -118,7 +118,7 @@
     stop("supplied pedigree must be a data.frame with id, dam, and sire",
          call. = FALSE)
   if (!nrow(pedigree)) return(out)
-  child <- as.character(pedigree$id)
+  child <- .id_text(pedigree$id, ids)
   if (anyNA(child) || any(!nzchar(child)) || anyDuplicated(child))
     stop("supplied pedigree IDs must be unique nonempty strings", call. = FALSE)
   if (any(!child %in% ids))

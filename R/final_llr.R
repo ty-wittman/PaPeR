@@ -65,7 +65,7 @@ calc_llr <- function(Pedigree, GenoM, LifeHistData, Dropout = NULL, Foreign = NU
     out[[field]] <- rep("not_assigned", nrow(out))
   # Only supplied output rows need scores; other genotyped individuals still
   # contribute their observations through the fixed pedigree's messages.
-  at <- match(as.character(out$id), ids)
+  at <- match(.id_text(out$id, ids), ids)
   focals <- at[rowSums(p[at, , drop = FALSE] > 0L) > 0L]
   availability <- NULL
   if (length(focals)) {

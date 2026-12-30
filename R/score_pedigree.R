@@ -21,7 +21,15 @@
 #' @export
 score_pedigree <- function(inferred, truth, typed_ids = NULL) {
   inferred <- .plain_pedigree(inferred, "inferred")
-  truth <- .plain_pedigree(truth, "truth")
+  known <- unique(c(inferred$id, inferred$dam, inferred$sire))
+  truth <- .plain_pedigree(truth, "truth", known)
+  for (name in c("inferred", "truth")) {
+    ids <- get(name)$id
+    if (anyDuplicated(ids))
+      stop(name, " lists an individual more than once: ",
+           paste(utils::head(unique(ids[duplicated(ids)]), 10L), collapse = ", "),
+           call. = FALSE)
+  }
   absent <- sum(!inferred$id %in% truth$id)
   if (absent)
     warning(absent, " individual(s) in inferred are absent from truth and are ",
@@ -49,11 +57,11 @@ score_pedigree <- function(inferred, truth, typed_ids = NULL) {
 }
 
 # id, dam and sire as character, with parents coded "" or "0" as NA.
-.plain_pedigree <- function(ped, name) {
+.plain_pedigree <- function(ped, name, known = NULL) {
   if (!is.data.frame(ped) || !all(c("id", "dam", "sire") %in% names(ped)))
     stop(name, " must contain id, dam, and sire", call. = FALSE)
-  out <- data.frame(id = as.character(ped$id), dam = as.character(ped$dam),
-                    sire = as.character(ped$sire), stringsAsFactors = FALSE)
+  out <- data.frame(id = .id_text(ped$id, known), dam = .id_text(ped$dam, known),
+                    sire = .id_text(ped$sire, known), stringsAsFactors = FALSE)
   for (side in c("dam", "sire"))
     out[[side]][out[[side]] %in% c("", "0")] <- NA_character_
   out
@@ -64,7 +72,7 @@ score_pedigree <- function(inferred, truth, typed_ids = NULL) {
 .typed_truth <- function(truth, typed_ids) {
   if (!is.data.frame(truth) || !all(c("id", "dam", "sire") %in% names(truth)))
     stop("truth must contain id, dam, and sire", call. = FALSE)
-  typed_ids <- unique(as.character(typed_ids))
+  typed_ids <- unique(.id_text(typed_ids, truth$id))
   if (anyNA(typed_ids) || any(!nzchar(typed_ids)))
     stop("typed_ids must be nonmissing nonempty IDs", call. = FALSE)
   out <- truth[, c("id", "dam", "sire"), drop = FALSE]

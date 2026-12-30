@@ -153,7 +153,8 @@ assign_parents <- function(GenoM, LifeHistData, Dropout = NULL, Foreign = NULL,
 #'       recall; \code{Inf} disables the pre-screen.}
 #'     \item{\code{MinAgeParent}, \code{MaxAgeParent}}{one or two (dam, sire)
 #'       parental age bounds in years (1; default span of the birth years).
-#'       Two bounds may be named \code{dam} and \code{sire}, in either order.}
+#'       One bound is for both parents and must be unnamed. Two bounds may be
+#'       named \code{dam} and \code{sire}, in either order.}
 #'     \item{\code{T}, \code{MaxMendelE}}{opposite-homozygote and trio
 #'       Mendelian-error ceilings; default calibrated from the tables.}
 #'     \item{\code{retain}}{true-parent retention target for those ceilings;
@@ -387,7 +388,6 @@ pap_control <- function(control = list()) {
   .attach_parentage_candidate_pool(state, pool, ctx)
   snapshot <- .build_message_snapshot(ctx, state)
   state$message_snapshot <- snapshot
-  state$current_messages <- if (is.null(snapshot)) NULL else snapshot$messages
   Tassign_ln <- .threshold_log10_to_ln(settings$Tassign)
   margin_ln <- .threshold_log10_to_ln(settings$margin)
   Tfilter_ln <- .threshold_log10_to_ln(settings$Tfilter)
