@@ -29,9 +29,10 @@ what differs.
 - **Microhaplotypes and SNPs.** Any number of alleles per locus. A
   dropout/foreign error model for microhaplotypes, and Sequoia's error model
   for SNPs.
-- **Exact local likelihoods.** Each candidate parent is tested against seven
+- **Exact local likelihoods.** Each candidate parent is tested against eight
   alternative relationships (unrelated, full and half sibling, grandparent,
-  full and half aunt or uncle, and offspring) by an exact likelihood
+  full and half aunt or uncle, offspring, and a third-degree relative by
+  whatever path) by an exact likelihood
   calculation on a local pedigree. That local pedigree includes the parents
   and grandparents already assigned, and deeper ancestry enters through
   genotype messages.
@@ -169,7 +170,7 @@ offers Sequoia's SNP error model as an option when using SNPs. Anyone used to Se
   the proposed parents, their assigned parents and grandparents, and the
   unobserved individuals a rival relationship needs. Deeper ancestry enters
   through sum-product genotype messages over a spanning forest of the current
-  pedigree. Each rival relationship (seven by default) is an explicit
+  pedigree. Each rival relationship (eight by default) is an explicit
   pedigree with its own latent individuals.
 - **Error-rate calibration.** PaPeR fits the error rate from the
   Mendelian inconsistencies of confident trios and, when needed, raises it and

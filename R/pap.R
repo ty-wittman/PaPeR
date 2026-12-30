@@ -202,8 +202,11 @@ assign_parents <- function(GenoM, LifeHistData, Dropout = NULL, Foreign = NULL,
 #'       the search decides on) or \code{"full"}, which adds descendants
 #'       through forest messages on the fixed pedigree. Independent of
 #'       \code{evidence}.}
-#'     \item{\code{hypotheses}}{relationship suite: \code{"S7"} (default) or the
-#'       experimental \code{"S37"} and \code{"S45"}.}
+#'     \item{\code{hypotheses}}{the relationships a parent has to lead:
+#'       \code{"S7"} (default: none, full or half sibling, grandparent, full or
+#'       half aunt or uncle, the individual's own offspring, and a third-degree
+#'       relative by whatever path) or the experimental \code{"S37"} and
+#'       \code{"S45"}.}
 #'     \item{\code{memory_mib}, \code{work_millions}}{per-calculation resource
 #'       limits: memory 64 (default), 128, 256 or 512 MiB; work 400 (default),
 #'       800, 1600, 2000 or 5000 million operations. A calculation above them is

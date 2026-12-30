@@ -27,7 +27,8 @@ The utilities `find_duplicates()`, `get_maybe_rel()`, `calc_pair_LL()` and
 `calc_trio_LL()` take the same `GenoM, Dropout, Foreign, control` arguments;
 `calc_llr()` scores a fixed pedigree with the same engine as the search.
 
-Defaults: ancestral evidence, the seven-relationship (S7) hypothesis suite,
+Defaults: ancestral evidence, the S7 hypothesis suite (seven relationships
+with a stated path, and a third-degree relative by any path),
 the candidate pre-screen (`prescreen_K = 10`, `prescreen_margin_ln =
 log(100)`), `Tassign = 0.5`, `Tfilter = -2` and
 `error_calibration = "raise_guarded"`. `evidence = "full"` and the S37 and S45

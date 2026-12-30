@@ -207,7 +207,14 @@ evidence. The S7 rivals are:
 - grandparent (8);
 - full avuncular (4);
 - half avuncular (8);
-- reverse parent-offspring (2), where the focal is the candidate's parent.
+- reverse parent-offspring (2), where the focal is the candidate's parent;
+- a third-degree relative by whatever path (1), such as a first cousin.
+
+The rivals with a stated path run through the candidate's own parents. Once
+those are assigned they say nothing about a more distant relative, who could
+then become a parent on a few chance matches. The last rival closes that gap. It
+is written as a great-grandparent, which shares as much with the focal. Its path
+is not known, so ages and sexes along it rule nothing out.
 
 Each rival is an explicit topology with its latent individuals. The parent must
 beat the best rival by more than `Tassign_ln`. Age, sex, role and cycle
