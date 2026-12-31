@@ -255,7 +255,7 @@ deterministic order:
    maximum.
 5. Adjust and restart:
    - Raise the rate (SNP `Err`, or Dropout) to its lower bound when that bound
-     is higher.
+     is higher by more than 1e-7, the precision of the bounds.
    - On pass 1 only, a supplied rate above twice its upper bound is lowered to
      the upper bound, if at least 70% of assigned full trios are confident.
    - Foreign is fitted and profiled as a nuisance parameter but never changed.

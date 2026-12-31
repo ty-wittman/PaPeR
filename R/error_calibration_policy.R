@@ -1,3 +1,8 @@
+# The profile bounds are roots found to this absolute tolerance (uniroot() in the
+# estimators). A bound that differs from the rate in use by less is the same
+# rate: restarting the search for it repeats the search that was just run.
+.parentage_rate_resolution <- 1e-7
+
 # Admission policy is independent of the numerical estimator. In particular,
 # a point estimate alone never authorizes a second search.
 .parentage_error_bound_decision <- function(fit, supplied,
@@ -42,7 +47,8 @@
   bound <- if (effective_direction == "raise_only") lower else upper
   if (is.finite(bound)) bound <- max(.parentage_positive_rate_floor, bound)
   adjust <- is.finite(bound) &&
-    if (effective_direction == "raise_only") bound > supplied else bound < supplied
+    if (effective_direction == "raise_only") bound - supplied > .parentage_rate_resolution else
+      supplied - bound > .parentage_rate_resolution
   list(adjust = adjust, raise = adjust && effective_direction == "raise_only",
        lower = adjust && effective_direction == "lower_only", direction = direction,
        used_rate = if (adjust) bound else supplied, lower_95 = lower, upper_95 = upper,

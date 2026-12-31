@@ -111,6 +111,20 @@ released only after the results were frozen:
   added 170 correct and removed 39 wrong assignments.
 - **Defaults with a 5× misstated rate**: on outbred datasets the calibrated
   results matched the results at the correct rate exactly.
+- **Start too high rather than too low.** Small simulated populations (200
+  individuals, 80% genotyped, 5% missing calls; 35 microhaplotypes or 90 SNPs;
+  eight datasets per row), as correct / wrong / missed parents by the supplied
+  `Dropout` or `Err`, with `Foreign` at 5e-4:
+
+  | Markers | True rate | 1e-4 | 0.005 | 0.02 | 0.05 | 0.1 |
+  |---|---|---|---|---|---|---|
+  | Microhaplotypes | 0.002 | 1,534 / 11 / 86 | 1,556 / 11 / 64 | 1,559 / 12 / 61 | 1,561 / 12 / 59 | 1,561 / 12 / 59 |
+  | Microhaplotypes | 0.02 | 1,207 / 15 / 423 | 1,388 / 15 / 242 | 1,489 / 13 / 141 | 1,505 / 14 / 125 | 1,502 / 14 / 128 |
+  | SNPs | 0.002 | 1,535 / 8 / 117 | 1,594 / 11 / 58 | 1,597 / 11 / 55 | 1,597 / 10 / 55 | 1,597 / 10 / 55 |
+  | SNPs | 0.02 | 956 / 18 / 660 | 1,267 / 14 / 349 | 1,440 / 20 / 176 | 1,439 / 19 / 177 | 1,443 / 20 / 173 |
+
+  From 1e-4 the rate was usually not raised: trios with errors are not assigned
+  confidently at that rate, so the fit does not see them.
 - The calibration estimator for SNPs runs about 11% low, and its nominal 95%
   interval covered the true rate in 54% of cases. Trios share parents and the
   selection of confident trios is not modelled, so the intervals are

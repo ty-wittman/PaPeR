@@ -43,6 +43,19 @@ test_that('the reverse policy uses the upper bound and never raises', {
  expect_false(.parentage_error_bound_decision(list(status='too_few_trios'),.05,'lower_only')$adjust)
 })
 
+test_that('a bound equal to the rate in use, but for rounding, does not restart the search', {
+ rate<-.00458942584174253; again<-.00458942584194318  # two fits of the same trios
+ one<-list(status='fitted',interval=c(lower=again,upper=.0077))
+ d<-.parentage_error_bound_decision(one,rate,'raise_only')
+ expect_false(d$adjust);expect_identical(d$used_rate,rate)
+ expect_identical(d$status,'supplied_rate_retained')
+ two<-list(status='fitted',interval=rbind(Dropout=c(lower=again,upper=.0077),Foreign=c(lower=4e-5,upper=.0018)))
+ s<-.parentage_error_raise_guarded_step(two,c(Dropout=rate,Foreign=1e-4),300L,320L,3L)
+ expect_false(s$continue);expect_identical(s$stop_reason,'supplied_rate_retained')
+ one$interval['lower']<-rate+1e-6  # a real difference, however small, still counts
+ expect_true(.parentage_error_bound_decision(one,rate,'raise_only')$raise)
+})
+
 test_that('bounded frozen batches agree with independent final-trio audits', {
  source(test_path('helper-parentage-fixture.R'),local=TRUE)
  calls<-rbind(A=rep('1/2',60L),D=rep('1/1',60L),S=rep('2/2',60L),O=rep('1/2',60L));colnames(calls)<-paste0('L',1:60)

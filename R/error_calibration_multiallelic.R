@@ -160,9 +160,9 @@
       min(opt$objective, eval(floor), eval(.25)) - cutoff
     }
     interval[j, 1L] <- if (rates[j] == floor || profile(floor) <= 0) floor else
-      stats::uniroot(profile, c(floor, rates[j]), tol = 1e-7)$root
+      stats::uniroot(profile, c(floor, rates[j]), tol = .parentage_rate_resolution)$root
     interval[j, 2L] <- if (rates[j] == .25 || profile(.25) <= 0) .25 else
-      stats::uniroot(profile, c(rates[j], .25), tol = 1e-7)$root
+      stats::uniroot(profile, c(rates[j], .25), tol = .parentage_rate_resolution)$root
   }
   c(base, list(status = 'fitted', estimated_rates = rates, interval = interval,
     loglik_gain = objective(supplied) - minimum, category_counts = counts,

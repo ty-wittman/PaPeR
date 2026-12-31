@@ -92,6 +92,12 @@ Starting values are enough. By default PaPeR re-estimates the error rate from
 the confident parent-offspring trios it finds and, if the data show more
 errors than you assumed, raises it and searches again.
 
+When unsure, start too high rather than too low, for example `Dropout = 0.05`
+(or `Err = 0.05` for SNPs). A rate that is too high is lowered after the first
+search. A rate that is too low hides itself: true trios with errors are not
+assigned confidently, so the rate is fitted to the clean ones and may not be
+raised, and parents are missed. This matters most with few markers.
+
 ```{r assign}
 ped <- assign_parents(ex$GenoM, ex$LifeHistData,
                       Dropout = 0.005, Foreign = 5e-4,
@@ -183,7 +189,8 @@ hundreds make huge likelihood tables and a very slow run.
 ```{r recode}
 recode_alleles <- function(G) {
   for (l in seq_len(ncol(G))) {
-    called <- !grepl("^0|/0$", G[, l])   # "0", "0/0" and "0/a" are missing
+    # "0", "0/0" and "0/a" are missing; "001/003" is a call
+    called <- !is.na(G[, l]) & !grepl("^0$|^0/|/0$", G[, l])
     G[!called, l] <- "0"
     if (!any(called)) next
     ab <- do.call(rbind, strsplit(G[called, l], "/", fixed = TRUE))

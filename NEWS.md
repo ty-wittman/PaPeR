@@ -34,6 +34,11 @@ Bug fixes:
   an error; it was read as unknown without a word.
 * `calc_pair_LL()` and `calc_trio_LL()` refuse an individual named twice.
 * `score_pedigree()` refuses individuals listed twice, which were counted twice.
+* Error calibration could restart the search at the rate it had just used, when
+  two fits of the same trios differed in the last digits, up to the limit of
+  four searches. It now stops, with the same parents in less time.
+* The vignette's `recode_alleles()` read zero-padded codes such as `"001/003"`
+  as missing calls.
 
 Improvements:
 

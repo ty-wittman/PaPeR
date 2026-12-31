@@ -157,9 +157,9 @@ estimate_parentage_error <- function(GenoM, tables, parents, MaxMendelE,
   cutoff <- minimum + stats::qchisq(.95, 1L) / 2
   cross <- function(x) objective(x) - cutoff
   lower <- if (theta == floor || cross(floor) <= 0) floor else
-    stats::uniroot(cross, c(floor, theta), tol = 1e-7)$root
+    stats::uniroot(cross, c(floor, theta), tol = .parentage_rate_resolution)$root
   upper <- if (theta == spec$upper || cross(spec$upper) <= 0) spec$upper else
-    stats::uniroot(cross, c(theta, spec$upper), tol = 1e-7)$root
+    stats::uniroot(cross, c(theta, spec$upper), tol = .parentage_rate_resolution)$root
   assumed <- count_probability(spec$initial); fitted <- count_probability(theta)
   histogram <- data.frame(count = 0:ceiling,
     observed = tabulate(obs$count + 1L, nbins = ceiling + 1L),
